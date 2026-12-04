@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import ai, db
 from .config import FRAME_DIR, MODEL, PRICE_PER_MINUTE_INR, AI_MODE
-from .media import extract_frames
+from .media import extract_frames, make_playback_copy, needs_playback_copy
 
 _q: "queue.Queue[int]" = queue.Queue()
 _started = False
@@ -46,6 +46,11 @@ def check_video(video_id: int):
     c = db.one("SELECT * FROM contracts WHERE id = ?", (v["contract_id"],))
     sku = dict(db.one("SELECT * FROM skus WHERE id = ?", (c["sku_id"],)))
     db.run("UPDATE videos SET status = 'checking' WHERE id = ?", (video_id,))
+
+    if not v["play_path"]:
+        src = Path(v["stored_path"])
+        play = make_playback_copy(src) if needs_playback_copy(src) else src
+        db.run("UPDATE videos SET play_path = ? WHERE id = ?", (str(play), video_id))
 
     model = MODEL if AI_MODE == "real" else "fake"
     cache_key = f"{v['sha256']}:{c['content_hash']}:{model}"

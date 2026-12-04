@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS videos (
     link TEXT NOT NULL DEFAULT '',
     caption TEXT NOT NULL DEFAULT '',
     duration_s REAL NOT NULL,
+    play_path TEXT,         -- browser-friendly copy when the original codec will not play
     status TEXT NOT NULL,   -- awaiting_ok | queued | checking | checked | failed | skipped
     error TEXT,
     created_at TEXT NOT NULL
@@ -79,6 +80,19 @@ CREATE TABLE IF NOT EXISTS usage (
     minutes INTEGER NOT NULL,
     amount_inr INTEGER NOT NULL,
     stripe_status TEXT NOT NULL DEFAULT 'pending',
+    meter_identifier TEXT,        -- unique per charge, so Stripe drops only true retries
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS topups (
+    session_id TEXT PRIMARY KEY,  -- Stripe Checkout session: each top-up is credited once
+    amount_inr INTEGER NOT NULL,
+    credit_grant_id TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS webhook_events (
+    id TEXT PRIMARY KEY,          -- Stripe event id: each event is handled once
+    type TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS settings (
@@ -108,6 +122,11 @@ def init():
     with connect() as c:
         c.execute("PRAGMA journal_mode = WAL")
         c.executescript(SCHEMA)
+        cols = {r[1] for r in c.execute("PRAGMA table_info(videos)")}
+        if "play_path" not in cols:
+            c.execute("ALTER TABLE videos ADD COLUMN play_path TEXT")
+        if "meter_identifier" not in {r[1] for r in c.execute("PRAGMA table_info(usage)")}:
+            c.execute("ALTER TABLE usage ADD COLUMN meter_identifier TEXT")
         c.execute(
             "INSERT OR IGNORE INTO settings(key, value) VALUES ('monthly_budget_inr', ?)",
             (str(DEFAULT_MONTHLY_BUDGET_INR),),

@@ -22,19 +22,21 @@ Decisions: organisers are fine with Chashma; build starts now; currency is **INR
 7. **Payout statement:** approved videos (up to the number in the contract) times the fee per video, per creator.
 8. **Cost control:** the same file under the same locked contract is never sent to the AI twice and never billed twice.
 
-### 0.2 Stripe (next)
-- Brand pays Chashma **per started minute of video checked** (INR 20 per minute, set in `.env`): Stripe Checkout subscription with a metered price on a `video_minutes` meter; one meter event per checked video (identifier = video id, so retries never double count).
-- Webhooks (signature checked, duplicates ignored) with a log page; Stripe usage alert as the second warning layer after the pre-flight check.
-- **Creator payouts with Stripe Connect:** Connect was activated in the sandbox on 4 Dec. Try it only after billing works; if payouts are blocked for the Indian sandbox, the payout statement stays and Connect is the roadmap.
+### 0.2 Stripe (built and tested on the sandbox, 4 Dec)
+- **Pay per minute, prepaid.** A sum **Billing Meter** (`chashma_video_minutes`) on a **metered monthly price** (INR 20 per started minute). Each checked video sends one **meter event** with a stored unique identifier.
+- **Top-ups:** Checkout in payment mode (INR 500 / 1,000 / 2,000). Each paid top-up becomes a **Billing credit grant**. At month end the usage invoice is paid from the credit ("Close this month now" does this on demand for the demo).
+- **Why prepaid:** the sandbox is an Indian individual account. Stripe rejects international cards such as 4242 ("only registered Indian businesses can accept international payments"), and Indian cards cannot be charged later without an e-mandate and advance notice. Use the India test card 4000 0035 6000 0008.
+- **Warnings:** the pre-flight check blocks spending past the credit and flags the monthly budget; a Stripe usage alert fires at the budget.
+- **Webhooks:** verified, each event stored once, shown to the manager as "Payment updates from Stripe".
+- **Connect:** dropped. Stripe refuses cross-border creator accounts for an Indian platform; the payout statement stays.
 
 ### 0.3 Test material
 Two Red Camel videos filmed by the user: one that meets the made-up contract and one that fails it. All briefs and brands are made up.
 
 ### 0.4 Still to do
-1. Stripe billing and webhooks (0.2).
-2. Real Claude test on the two videos (a few rupees of credits each; USD 10 credit available).
-3. Private GitHub repo and Render deploy (needs the user's go-ahead before anything is pushed).
-4. Seed data and a short run-through.
+1. Real Claude test on the two videos (a few rupees of credits each; USD 10 credit available).
+2. Render deploy (public repo: github.com/HaveSumPatience/chashma).
+3. A short run-through.
 
 ---
 

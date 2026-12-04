@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Billing{% endblock %}
+{% block content %}
+<h1>Billing</h1>
+<p class="sub">Prepaid, pay as you go: top up credit, and each video checked uses {{ price|inr }} per started minute. Payments are handled by Stripe.</p>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+{% if welcome %}<div class="alert ok">Plan started. Top up credit to start checking videos.</div>{% endif %}
+{% if topped %}<div class="alert ok">Payment received. Your credit is updated.</div>{% endif %}
+{% if billed %}<div class="alert ok">This month is closed. Stripe added up the minutes and paid the bill from your credit; the invoice is below.</div>{% endif %}
+
+{% if not enabled %}
+  <div class="alert near">Billing is not connected on this copy of Chashma.</div>
+{% elif not active %}
+<div class="card" style="max-width:560px">
+  <h2 style="margin-top:0">Start your plan</h2>
+  <p>No monthly fee and no card stored. You top up credit when you need it, and every check uses it by the minute.</p>
+  <form class="stack" method="post" action="/billing/start">
+    <label>Brand name</label><input type="text" name="brand_name" value="{{ acct.brand_name or 'Red Camel' }}" required>
+    <label>Billing email</label><input type="text" name="email" value="{{ acct.email or '' }}" placeholder="finance@redcamel.example" required>
+    <p><button>Start plan</button></p>
+  </form>
+</div>
+{% else %}
+<div class="grid">
+  <div class="card stat"><div class="n">{{ balance|inr }}</div><div class="l">credit left (about {{ (balance // price) if balance > 0 else 0 }} min of video)</div></div>
+  <div class="card stat"><div class="n">{{ minutes_month }} min</div><div class="l">checked this month</div></div>
+  <div class="card stat">
+    <div class="n">{% if info.upcoming %}₹{{ "{:,.0f}".format(info.upcoming.subtotal) }}{% else %}…{% endif %}</div>
+    <div class="l">this month's usage{% if info.upcoming %}, paid from credit (₹{{ "{:,.0f}".format(info.upcoming.due) }} left to pay){% endif %}</div>
+  </div>
+</div>
+{% if balance < price * 10 %}<div class="alert near">Credit is running low: less than 10 minutes of video left.</div>{% endif %}
+
+<div class="card">
+  <h2 style="margin-top:0">Top up credit</h2>
+  <div class="row" style="justify-content:flex-start">
+  {% for a in packs %}
+    <form method="post" action="/billing/topup" style="flex:0"><input type="hidden" name="amount" value="{{ a }}">
+      <button class="{{ '' if loop.index == 2 else 'ghost' }}">{{ a|inr }} <span class="small">({{ a // price }} min)</span></button></form>
+  {% endfor %}
+  </div>
+  <p class="small muted">Opens Stripe's secure payment page.</p>
+</div>
+
+{% if pending %}<p class="small muted">{{ pending }} checked video(s) not yet sent to Stripe; they are sent automatically.</p>{% endif %}
+{% if info.error %}<div class="alert near">Stripe: {{ info.error }}</div>{% endif %}
+
+<h2>Invoices and receipts</h2>
+<div class="card">
+<table>
+  <tr><th>Document</th><th>Type</th><th>Amount</th><th>Paid from credit</th><th>Status</th><th></th></tr>
+  {% for i in info.invoices %}
+  <tr><td>{{ i.number }}</td><td>{{ i.kind }}</td><td>₹{{ "{:,.2f}".format(i.subtotal) }}</td>
+      <td>{% if i.kind == 'Monthly usage' %}₹{{ "{:,.2f}".format(i.subtotal - i.due) }}{% endif %}</td>
+      <td><span class="pill {{ 'ok' if i.status == 'paid' else 'near' }}">{{ i.status }}</span></td>
+      <td>{% if i.url %}<a href="{{ i.url }}" target="_blank" rel="noopener">view</a>{% endif %}</td></tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">Nothing yet.</td></tr>
+  {% endfor %}
+</table>
+<form method="post" action="/billing/bill-now" onsubmit="return confirm('Close this month now and settle the usage from credit?')">
+  <p><button class="ghost">Close this month now</button> <span class="small muted">Normally Stripe does this on its own at month end.</span></p>
+</form>
+</div>
+{% endif %}
+
+<h2>Payment updates from Stripe</h2>
+<div class="card">
+<table>
+  <tr><th>When (UTC)</th><th>What happened</th><th></th></tr>
+  {% for e in events %}
+  <tr><td class="small">{{ e.created_at.replace('T', ' ')[:16] }}</td><td>{{ e.label }}</td><td class="small muted">{{ e.note }}</td></tr>
+  {% else %}
+  <tr><td colspan="3" class="muted">Nothing yet.</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

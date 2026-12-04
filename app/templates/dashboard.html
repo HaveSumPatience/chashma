@@ -2,13 +2,14 @@
 {% block title %}Home{% endblock %}
 {% block head %}{% if checking %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
 {% block content %}
-<h1>Red Camel creator programme</h1>
+<h1>{{ brand_name }} creator programme</h1>
 <p class="sub">Every sponsored video checked against its locked contract. The AI points to the second; you make the call.</p>
 
 <div class="grid">
   <div class="card stat"><div class="n">{{ counts.creators }}</div><div class="l">creators</div></div>
   <div class="card stat"><div class="n">{{ counts.contracts }}</div><div class="l">contracts</div></div>
   <div class="card stat"><div class="n">{{ counts.videos }}</div><div class="l">videos checked or in progress</div></div>
+  {% if prepaid %}<div class="card stat"><div class="n">{{ balance|inr }}</div><div class="l">prepaid credit left (<a href="/billing">top up</a>)</div></div>{% endif %}
   <div class="card stat">
     <div class="n">{{ spent|inr }} <span class="muted small">of {{ budget|inr }}</span></div>
     <div class="bar-track"><div class="bar-fill" style="width: {{ [100, (spent * 100 / budget) if budget else 0]|min }}%"></div></div>

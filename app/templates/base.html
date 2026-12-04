@@ -14,11 +14,14 @@
     <a href="/creators">Creators</a>
     <a href="/skus">SKUs</a>
     <a href="/payouts">Payouts</a>
+    <a href="/billing">Billing</a>
     <a href="/settings">Budget</a>
   </nav>
-  <span class="mode {{ 'real' if ai_mode == 'real' else '' }}">AI: {{ 'Claude' if ai_mode == 'real' else 'fake (free)' }}</span>
+  {% if ai_mode != 'real' %}<span class="mode" title="Sample answers, no AI is called">Practice mode</span>{% endif %}
 </div></header>
 <main>
+{% if payment_problem %}<div class="alert error">Your last payment failed, so video checks are paused. <a href="/billing">Go to Billing</a>.</div>
+{% elif billing_needed %}<div class="alert near">Start your plan and add credit to begin checking videos. <a href="/billing">Go to Billing</a>.</div>{% endif %}
 {% block content %}{% endblock %}
 </main>
 </body>

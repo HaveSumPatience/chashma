@@ -11,7 +11,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
-from . import ai, checks, db
+import re
+
+from . import ai, billing, checks, db
 from .config import AI_MODE, FRAME_DIR, PRICE_PER_MINUTE_INR, UPLOAD_DIR
 from .media import duration_seconds, fmt_time, sha256_file, youtube_at
 
@@ -35,7 +37,18 @@ def _startup():
 
 
 def page(request: Request, name: str, **ctx):
+    ctx.setdefault("brand_name", db.setting("brand_name") or "Your brand")
+    ctx.setdefault("billing_needed", billing.enabled() and not billing.active())
+    ctx.setdefault("payment_problem", db.setting("payment_problem") == "1")
     return templates.TemplateResponse(request, name, ctx)
+
+
+def can_check() -> tuple[bool, str]:
+    if billing.enabled() and not billing.active():
+        return False, "Start your plan on the Billing page before videos can be checked."
+    if db.setting("payment_problem") == "1":
+        return False, "Your last payment failed. Checks are paused until it is paid (Billing page)."
+    return True, ""
 
 
 def go(url: str):
@@ -86,7 +99,8 @@ def dashboard(request: Request):
     spent = db.month_spend_inr()
     checking = db.q("""SELECT v.*, cr.name AS creator FROM videos v JOIN contracts ct ON ct.id = v.contract_id
                        JOIN creators cr ON cr.id = ct.creator_id WHERE v.status IN ('queued','checking') ORDER BY v.id""")
-    return page(request, "dashboard.html", to_decide=to_decide, counts=counts, budget=budget, spent=spent, checking=checking)
+    return page(request, "dashboard.html", to_decide=to_decide, counts=counts, budget=budget, spent=spent, checking=checking,
+                prepaid=billing.enabled() and billing.active(), balance=billing.balance_inr())
 
 
 # ---------------- SKUs ----------------
@@ -175,7 +189,7 @@ async def create_contract(request: Request, creator_id: int = Form(...), sku_id:
 
 
 @app.get("/contracts/{cid}", response_class=HTMLResponse)
-def contract(request: Request, cid: int, error: str | None = None):
+def contract(request: Request, cid: int, error: str | None = None, saved: int = 0):
     c = db.one("""SELECT ct.*, cr.name AS creator, cr.country, s.code AS sku_code, s.name AS sku_name
                   FROM contracts ct JOIN creators cr ON cr.id = ct.creator_id JOIN skus s ON s.id = ct.sku_id
                   WHERE ct.id = ?""", (cid,))
@@ -183,20 +197,53 @@ def contract(request: Request, cid: int, error: str | None = None):
         raise HTTPException(404)
     terms = json.loads(c["terms_json"])
     return page(request, "contract.html", c=c, terms=terms, progress=contract_progress(cid),
-                videos=video_rows("v.contract_id = ?", (cid,)), error=error)
+                videos=video_rows("v.contract_id = ?", (cid,)), error=error, saved=saved)
+
+
+def _slug(text: str) -> str:
+    words = re.sub(r"[^a-z0-9 ]", "", text.lower()).split()[:5]
+    return "_".join(words) or "condition"
 
 
 @app.post("/contracts/{cid}/terms")
-def edit_terms(cid: int, terms_json: str = Form(...)):
-    c = db.one("SELECT status FROM contracts WHERE id = ?", (cid,))
+async def edit_terms(request: Request, cid: int):
+    c = db.one("SELECT status, terms_json FROM contracts WHERE id = ?", (cid,))
     if c["status"] == "locked":
         return go(f"/contracts/{cid}?error=This contract is locked. Its conditions can no longer change.")
+    form = await request.form()
+    old = {x["id"]: x for x in json.loads(c["terms_json"])["conditions"]}
+    conds, seen = [], set()
+    for i in range(int(form.get("n", 0))):
+        desc = str(form.get(f"desc_{i}", "")).strip()
+        if not desc or form.get(f"remove_{i}"):
+            continue
+        who = str(form.get(f"who_{i}", "ai"))
+        prev = old.get(str(form.get(f"id_{i}", "")), {})
+        cid_ = prev.get("id") or _slug(desc)
+        while cid_ in seen:
+            cid_ += "_2"
+        seen.add(cid_)
+        secs = str(form.get(f"secs_{i}", "")).strip()
+        conds.append({
+            "id": cid_, "description": desc,
+            "kind": prev.get("kind") or ("duration" if who == "code" else "visual"),
+            "checked_by": who if who in ("ai", "code", "human") else "ai",
+            "min_seconds": float(secs) if secs else None,
+            "unverifiable_reason": (prev.get("unverifiable_reason") or "Checked by you.") if who == "human" else None,
+        })
     try:
-        terms = ai.ContractTerms.model_validate_json(terms_json)
-    except ValidationError as e:
-        return go(f"/contracts/{cid}?error=Not saved: {str(e.errors()[0]['msg'])[:150]}")
+        terms = ai.ContractTerms.model_validate({
+            "summary": json.loads(c["terms_json"])["summary"],
+            "videos_required": int(form.get("videos_required") or 1),
+            "fee_per_video_inr": int(form.get("fee_per_video_inr")) if form.get("fee_per_video_inr") else None,
+            "deadline": str(form.get("deadline") or "") or None,
+            "conditions": conds,
+        })
+    except (ValidationError, ValueError):
+        return go(f"/contracts/{cid}?error=Not saved: check the numbers you entered.")
+    terms = ai._post_rules(terms)
     db.run("UPDATE contracts SET terms_json = ? WHERE id = ?", (terms.model_dump_json(indent=2), cid))
-    return go(f"/contracts/{cid}")
+    return go(f"/contracts/{cid}?saved=1")
 
 
 @app.post("/contracts/{cid}/lock")
@@ -248,7 +295,8 @@ def batch_plan(bid: int) -> dict:
     c = db.one("SELECT * FROM contracts WHERE id = ?", (b["contract_id"],))
     budget = int(db.setting("monthly_budget_inr", "0"))
     spent = db.month_spend_inr()
-    remaining = max(0, budget - spent)
+    prepaid = billing.enabled()
+    remaining = max(0, billing.balance_inr()) if prepaid else max(0, budget - spent)
     rows, total, running = [], 0, 0
     for v in db.q("SELECT * FROM videos WHERE batch_id = ? ORDER BY id", (bid,)):
         model_key = f"{v['sha256']}:{c['content_hash']}:"
@@ -261,8 +309,12 @@ def batch_plan(bid: int) -> dict:
         total += cost
         rows.append({"v": v, "minutes": minutes, "cost": cost, "reused": bool(already), "fits": fits})
     after = spent + total
-    level = "ok" if after <= budget * 0.8 else ("near" if after <= budget else "over")
-    return {"b": b, "c": c, "rows": rows, "total": total, "budget": budget, "spent": spent,
+    if prepaid:
+        level = "ok" if total <= remaining * 0.8 else ("near" if total <= remaining else "over")
+    else:
+        level = "ok" if after <= budget * 0.8 else ("near" if after <= budget else "over")
+    return {"b": b, "c": c, "rows": rows, "total": total, "budget": budget, "spent": spent, "prepaid": prepaid,
+            "budget_note": prepaid and after > budget,
             "remaining": remaining, "after": after, "level": level,
             "fit_count": sum(1 for r in rows if r["fits"]), "fit_cost": running,
             "total_minutes": sum(r["minutes"] for r in rows),
@@ -271,7 +323,8 @@ def batch_plan(bid: int) -> dict:
 
 @app.get("/batches/{bid}", response_class=HTMLResponse)
 def batch(request: Request, bid: int):
-    return page(request, "batch.html", p=batch_plan(bid), price=PRICE_PER_MINUTE_INR)
+    allowed, why = can_check()
+    return page(request, "batch.html", p=batch_plan(bid), price=PRICE_PER_MINUTE_INR, allowed=allowed, why=why)
 
 
 @app.post("/batches/{bid}/confirm")
@@ -281,6 +334,8 @@ async def confirm_batch(request: Request, bid: int):
     p = batch_plan(bid)
     if p["b"]["status"] != "awaiting_ok":
         return go(f"/contracts/{p['c']['id']}")
+    if action != "cancel" and not can_check()[0]:
+        return go(f"/batches/{bid}")
     for r in p["rows"]:
         vid = r["v"]["id"]
         db.run("UPDATE videos SET link = ?, caption = ? WHERE id = ?",
@@ -290,6 +345,8 @@ async def confirm_batch(request: Request, bid: int):
         db.run("UPDATE videos SET status = 'skipped' WHERE batch_id = ?", (bid,))
         return go(f"/contracts/{p['c']['id']}")
     db.run("UPDATE batches SET status = 'confirmed' WHERE id = ?", (bid,))
+    if action == "all" and p["prepaid"] and p["level"] == "over":
+        action = "within"  # cannot spend credit the brand does not have
     for r in p["rows"]:
         if action == "all" or r["fits"]:
             checks.enqueue(r["v"]["id"])
@@ -345,10 +402,11 @@ async def decide(request: Request, vid: int):
 
 @app.get("/media/{vid}")
 def media(vid: int):
-    v = db.one("SELECT stored_path, filename FROM videos WHERE id = ?", (vid,))
+    v = db.one("SELECT stored_path, play_path FROM videos WHERE id = ?", (vid,))
     if not v:
         raise HTTPException(404)
-    return FileResponse(v["stored_path"])
+    path = v["play_path"] or v["stored_path"]
+    return FileResponse(path, media_type="video/mp4" if path.endswith(".mp4") else None)
 
 
 # ---------------- payouts and settings ----------------
@@ -376,4 +434,75 @@ def settings(request: Request):
 @app.post("/settings")
 def save_settings(monthly_budget_inr: int = Form(...)):
     db.set_setting("monthly_budget_inr", str(max(0, monthly_budget_inr)))
+    if billing.enabled():
+        billing.sync_alert()
     return go("/settings")
+
+
+# ---------------- billing (Stripe) ----------------
+
+@app.get("/billing", response_class=HTMLResponse)
+def billing_page(request: Request, welcome: int = 0, billed: int = 0, topped: int = 0, error: str | None = None):
+    acct = billing.account()
+    info = billing.summary() if billing.active() else {"upcoming": None, "invoices": [], "error": None}
+    minutes_month = db.one("SELECT COALESCE(SUM(minutes),0) n FROM usage WHERE substr(created_at,1,7) = substr(?,1,7)", (db.now(),))["n"]
+    return page(request, "billing.html", acct=acct, info=info, events=billing.recent_events(),
+                price=PRICE_PER_MINUTE_INR, enabled=billing.enabled(), active=billing.active(),
+                welcome=welcome, billed=billed, topped=topped, error=error, minutes_month=minutes_month,
+                balance=billing.balance_inr(), packs=billing.TOPUP_PACKS,
+                budget=int(db.setting("monthly_budget_inr", "0")),
+                pending=db.one("SELECT COUNT(*) n FROM usage WHERE stripe_status != 'sent'")["n"])
+
+
+@app.post("/billing/start")
+def billing_start(brand_name: str = Form(...), email: str = Form(...)):
+    try:
+        billing.start_plan(brand_name.strip(), email.strip())
+    except Exception as e:
+        return go(f"/billing?error=Stripe could not start the plan: {str(e)[:150]}")
+    return go("/billing?welcome=1")
+
+
+@app.post("/billing/topup")
+def billing_topup(request: Request, amount: int = Form(...)):
+    if amount not in billing.TOPUP_PACKS:
+        raise HTTPException(400)
+    try:
+        url = billing.start_topup(amount, str(request.base_url))
+    except Exception as e:
+        return go(f"/billing?error=Stripe could not start checkout: {str(e)[:150]}")
+    return RedirectResponse(url, status_code=303)
+
+
+@app.get("/billing/done")
+def billing_done(session_id: str):
+    ok = billing.finish_topup(session_id)
+    return go("/billing?topped=1" if ok else "/billing?error=The payment was not completed.")
+
+
+@app.post("/billing/bill-now")
+def billing_bill_now():
+    try:
+        billing.flush_pending()
+        billing.bill_now()
+    except Exception as e:
+        return go(f"/billing?error=Could not close the bill: {str(e)[:150]}")
+    return go("/billing?billed=1")
+
+
+@app.post("/billing/portal")
+def billing_portal(request: Request):
+    url = billing.portal_url(str(request.base_url))
+    return RedirectResponse(url, status_code=303) if url else go("/billing?error=The Stripe customer portal is not set up in this sandbox.")
+
+
+@app.post("/stripe/webhook")
+async def stripe_webhook(request: Request):
+    from fastapi.responses import PlainTextResponse
+    code, msg = billing.handle_webhook(await request.body(), request.headers.get("stripe-signature", ""))
+    return PlainTextResponse(msg, status_code=code)
+
+
+@app.get("/healthz")
+def healthz():
+    return {"ok": True}

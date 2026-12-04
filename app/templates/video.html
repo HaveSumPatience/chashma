@@ -28,7 +28,7 @@
       <div class="head">
         <div>
           <div class="desc">{{ x.condition.description }}</div>
-          <div class="tag">{{ x.condition_id }} · checked by {{ x.source }}</div>
+          <div class="tag">{{ {'ai': 'Checked by Chashma AI', 'code': 'Checked automatically', 'human': 'For you to check'}[x.source] }}</div>
         </div>
         <span class="pill {{ x.verdict }}">{{ {'met': 'met', 'not_met': 'not met', 'unsure': 'needs you'}[x.verdict] }}</span>
       </div>

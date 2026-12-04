@@ -34,6 +34,27 @@ def duration_seconds(path: Path) -> float:
     return int(h) * 3600 + int(mi) * 60 + float(s)
 
 
+def needs_playback_copy(path: Path) -> bool:
+    """iPhone videos are often HEVC, which many browsers cannot play. H.264 and VP8/VP9 play everywhere."""
+    out = subprocess.run([FFMPEG, "-hide_banner", "-i", str(path)], capture_output=True, text=True,
+                         creationflags=_NO_WINDOW).stderr
+    m = re.search(r"Video:\s*(\w+)", out)
+    return not (m and m.group(1) in ("h264", "vp8", "vp9", "av1"))
+
+
+def make_playback_copy(path: Path) -> Path:
+    target = path.with_name(path.stem + "_play.mp4")
+    if not target.exists():
+        subprocess.run(
+            [FFMPEG, "-hide_banner", "-loglevel", "error", "-i", str(path),
+             "-vf", "scale='if(gt(iw,ih),-2,720)':'if(gt(iw,ih),720,-2)'",
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", "-y", str(target)],
+            capture_output=True, creationflags=_NO_WINDOW, check=True,
+        )
+    return target
+
+
 def frame_times(duration: float) -> list[float]:
     """Evenly spaced sample times: about one every 1.5 s for shorts, at most MAX_FRAMES."""
     n = max(4, min(MAX_FRAMES, math.ceil(duration / 1.5)))

@@ -1,0 +1,20 @@
+# Render blueprint: New > Blueprint > pick this repo. Secrets are typed into Render, never committed.
+services:
+  - type: web
+    name: chashma
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.1
+      - key: CHASHMA_AI
+        value: real
+      - key: STR_TEST_KEY
+        sync: false
+      - key: ANT_TEST_KEY
+        sync: false
+      - key: STR_WEBHOOK_SECRET
+        sync: false

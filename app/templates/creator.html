@@ -10,7 +10,7 @@
   <tr><th>Contract</th><th>SKU</th><th>Status</th><th>Approved videos</th></tr>
   {% for x in contracts %}
   <tr><td><a href="/contracts/{{ x.c.id }}">{{ x.c.title }}</a></td><td>{{ x.c.sku_code }}</td>
-      <td><span class="pill {{ x.c.status }}">{{ x.c.status }}</span></td>
+      <td><span class="pill {{ x.c.status }}">{{ 'locked' if x.c.status == 'locked' else 'draft: not locked yet' }}</span></td>
       <td>{{ x.progress.approved }} of {{ x.progress.required }}</td></tr>
   {% else %}
   <tr><td colspan="4" class="muted">No contracts yet.</td></tr>

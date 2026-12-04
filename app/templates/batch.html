@@ -9,7 +9,16 @@ Nothing has been checked or charged yet.</p>
   <div class="alert ok">This batch was already {{ p.b.status }}.</div>
 {% else %}
 <div class="alert {{ p.level }}">
-  {% if p.level == 'ok' %}
+  {% if p.prepaid %}
+    {% if p.level == 'over' %}
+      Not enough credit: these {{ p.total_minutes }} min cost <strong>{{ p.total|inr }}</strong> and you have {{ p.remaining|inr }}.
+      {% if p.fit_count %}The first {{ p.fit_count }} fit ({{ p.fit_cost|inr }}).{% endif %} <a href="/billing">Top up credit</a>.
+    {% else %}
+      {{ p.total_seconds|t }} of video, billed as {{ p.total_minutes }} min = <strong>{{ p.total|inr }}</strong>, paid from your credit ({{ p.remaining|inr }} now).
+      {% if p.level == 'near' %}This uses most of your credit.{% endif %}
+    {% endif %}
+    {% if p.budget_note %}<br>Heads up: this takes you past your monthly budget of {{ p.budget|inr }} ({{ p.after|inr }} this month).{% endif %}
+  {% elif p.level == 'ok' %}
     {{ p.total_seconds|t }} of video, billed as {{ p.total_minutes }} min = <strong>{{ p.total|inr }}</strong>.
     You will have used {{ p.after|inr }} of your {{ p.budget|inr }} monthly budget.
   {% elif p.level == 'near' %}
@@ -21,6 +30,7 @@ Nothing has been checked or charged yet.</p>
   {% endif %}
 </div>
 
+{% if not allowed %}<div class="alert error">{{ why }} <a href="/billing">Billing</a></div>{% endif %}
 <form method="post" action="/batches/{{ p.b.id }}/confirm">
 <div class="card">
 <table>
@@ -39,9 +49,12 @@ Nothing has been checked or charged yet.</p>
 <p class="small muted">Price: {{ price|inr }} per started minute of video. The same file checked again under the same contract is free.</p>
 </div>
 <div class="row" style="justify-content:flex-start">
-  {% if p.level == 'over' and p.fit_count %}
+  {% if not allowed %}
+  {% elif p.level == 'over' and p.fit_count %}
     <div style="flex:0"><button name="action" value="within">Check the {{ p.fit_count }} that fit</button></div>
-    <div style="flex:0"><button class="ghost" name="action" value="all">Check all anyway</button></div>
+    {% if not p.prepaid %}<div style="flex:0"><button class="ghost" name="action" value="all">Check all anyway</button></div>{% endif %}
+  {% elif p.level == 'over' and p.prepaid %}
+    <div style="flex:0"><a class="btn" href="/billing">Top up credit</a></div>
   {% elif p.level == 'over' %}
     <div style="flex:0"><button class="ghost" name="action" value="all">Check all anyway</button></div>
   {% else %}

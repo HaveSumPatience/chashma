@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}New contract{% endblock %}
 {% block content %}
-<h1>New contract for {{ cr.name }}</h1>
-<p class="sub">Paste the contract or attach the PDF. The AI turns it into a checklist of conditions you can edit before locking.</p>
+<h1>New contract or brief for {{ cr.name }}</h1>
+<p class="sub">Paste the contract or brief, or attach the PDF. Chashma turns it into a checklist you can edit before locking it.</p>
 {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
 {% if not skus %}<div class="alert near">Add a SKU first: <a href="/skus">SKUs</a>.</div>{% endif %}
 <div class="card">
@@ -13,11 +13,11 @@
     <div><label>SKU</label>
       <select name="sku_id">{% for s in skus %}<option value="{{ s.id }}">{{ s.code }} · {{ s.name }}</option>{% endfor %}</select></div>
   </div>
-  <label>Contract text</label>
+  <label>Contract or brief</label>
   <textarea name="raw_text" style="min-height:260px" placeholder="Paste the contract here"></textarea>
   <label>Or a PDF</label>
   <input type="file" name="pdf" accept="application/pdf">
-  <p><button>Read contract</button> <span class="muted small">Takes about 20 seconds with Claude.</span></p>
+  <p><button>Read contract</button> <span class="muted small">Takes about 20 seconds.</span></p>
 </form>
 </div>
 {% endblock %}
