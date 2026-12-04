@@ -45,7 +45,7 @@ def page(request: Request, name: str, **ctx):
 
 def can_check() -> tuple[bool, str]:
     if billing.enabled() and not billing.active():
-        return False, "Start your plan on the Billing page before videos can be checked."
+        return False, "Save a card on the Billing page before videos can be checked."
     if db.setting("payment_problem") == "1":
         return False, "Your last payment failed. Checks are paused until it is paid (Billing page)."
     return True, ""
@@ -99,8 +99,7 @@ def dashboard(request: Request):
     spent = db.month_spend_inr()
     checking = db.q("""SELECT v.*, cr.name AS creator FROM videos v JOIN contracts ct ON ct.id = v.contract_id
                        JOIN creators cr ON cr.id = ct.creator_id WHERE v.status IN ('queued','checking') ORDER BY v.id""")
-    return page(request, "dashboard.html", to_decide=to_decide, counts=counts, budget=budget, spent=spent, checking=checking,
-                prepaid=billing.enabled() and billing.active(), balance=billing.balance_inr())
+    return page(request, "dashboard.html", to_decide=to_decide, counts=counts, budget=budget, spent=spent, checking=checking)
 
 
 # ---------------- SKUs ----------------
@@ -295,8 +294,7 @@ def batch_plan(bid: int) -> dict:
     c = db.one("SELECT * FROM contracts WHERE id = ?", (b["contract_id"],))
     budget = int(db.setting("monthly_budget_inr", "0"))
     spent = db.month_spend_inr()
-    prepaid = billing.enabled()
-    remaining = max(0, billing.balance_inr()) if prepaid else max(0, budget - spent)
+    remaining = max(0, budget - spent)
     rows, total, running = [], 0, 0
     for v in db.q("SELECT * FROM videos WHERE batch_id = ? ORDER BY id", (bid,)):
         model_key = f"{v['sha256']}:{c['content_hash']}:"
@@ -309,12 +307,8 @@ def batch_plan(bid: int) -> dict:
         total += cost
         rows.append({"v": v, "minutes": minutes, "cost": cost, "reused": bool(already), "fits": fits})
     after = spent + total
-    if prepaid:
-        level = "ok" if total <= remaining * 0.8 else ("near" if total <= remaining else "over")
-    else:
-        level = "ok" if after <= budget * 0.8 else ("near" if after <= budget else "over")
-    return {"b": b, "c": c, "rows": rows, "total": total, "budget": budget, "spent": spent, "prepaid": prepaid,
-            "budget_note": prepaid and after > budget,
+    level = "ok" if after <= budget * 0.8 else ("near" if after <= budget else "over")
+    return {"b": b, "c": c, "rows": rows, "total": total, "budget": budget, "spent": spent,
             "remaining": remaining, "after": after, "level": level,
             "fit_count": sum(1 for r in rows if r["fits"]), "fit_cost": running,
             "total_minutes": sum(r["minutes"] for r in rows),
@@ -345,8 +339,6 @@ async def confirm_batch(request: Request, bid: int):
         db.run("UPDATE videos SET status = 'skipped' WHERE batch_id = ?", (bid,))
         return go(f"/contracts/{p['c']['id']}")
     db.run("UPDATE batches SET status = 'confirmed' WHERE id = ?", (bid,))
-    if action == "all" and p["prepaid"] and p["level"] == "over":
-        action = "within"  # cannot spend credit the brand does not have
     for r in p["rows"]:
         if action == "all" or r["fits"]:
             checks.enqueue(r["v"]["id"])
@@ -442,33 +434,23 @@ def save_settings(monthly_budget_inr: int = Form(...)):
 # ---------------- billing (Stripe) ----------------
 
 @app.get("/billing", response_class=HTMLResponse)
-def billing_page(request: Request, welcome: int = 0, billed: int = 0, topped: int = 0, error: str | None = None):
-    acct = billing.account()
-    info = billing.summary() if billing.active() else {"upcoming": None, "invoices": [], "error": None}
+def billing_page(request: Request, welcome: int = 0, closed: int = 0, cancelled: int = 0, error: str | None = None):
+    info = billing.summary() if billing.active() else {"upcoming": None, "invoices": [], "card": None, "awaiting": None, "error": None}
     minutes_month = db.one("SELECT COALESCE(SUM(minutes),0) n FROM usage WHERE substr(created_at,1,7) = substr(?,1,7)", (db.now(),))["n"]
-    return page(request, "billing.html", acct=acct, info=info, events=billing.recent_events(),
+    charges = db.q("""SELECT u.*, v.filename, cr.name AS creator, s.code AS sku FROM usage u
+                      JOIN videos v ON v.id = u.video_id JOIN contracts ct ON ct.id = v.contract_id
+                      JOIN creators cr ON cr.id = ct.creator_id JOIN skus s ON s.id = ct.sku_id
+                      ORDER BY u.id DESC LIMIT 50""")
+    return page(request, "billing.html", acct=billing.account(), info=info, events=billing.recent_events(),
                 price=PRICE_PER_MINUTE_INR, enabled=billing.enabled(), active=billing.active(),
-                welcome=welcome, billed=billed, topped=topped, error=error, minutes_month=minutes_month,
-                balance=billing.balance_inr(), packs=billing.TOPUP_PACKS,
-                budget=int(db.setting("monthly_budget_inr", "0")),
-                pending=db.one("SELECT COUNT(*) n FROM usage WHERE stripe_status != 'sent'")["n"])
+                welcome=welcome, closed=closed, cancelled=cancelled, error=error, minutes_month=minutes_month,
+                budget=int(db.setting("monthly_budget_inr", "0")), spent=db.month_spend_inr(), charges=charges)
 
 
 @app.post("/billing/start")
-def billing_start(brand_name: str = Form(...), email: str = Form(...)):
+def billing_start(request: Request, brand_name: str = Form(...), email: str = Form(...)):
     try:
-        billing.start_plan(brand_name.strip(), email.strip())
-    except Exception as e:
-        return go(f"/billing?error=Stripe could not start the plan: {str(e)[:150]}")
-    return go("/billing?welcome=1")
-
-
-@app.post("/billing/topup")
-def billing_topup(request: Request, amount: int = Form(...)):
-    if amount not in billing.TOPUP_PACKS:
-        raise HTTPException(400)
-    try:
-        url = billing.start_topup(amount, str(request.base_url))
+        url = billing.start_checkout(brand_name.strip(), email.strip(), str(request.base_url))
     except Exception as e:
         return go(f"/billing?error=Stripe could not start checkout: {str(e)[:150]}")
     return RedirectResponse(url, status_code=303)
@@ -476,18 +458,17 @@ def billing_topup(request: Request, amount: int = Form(...)):
 
 @app.get("/billing/done")
 def billing_done(session_id: str):
-    ok = billing.finish_topup(session_id)
-    return go("/billing?topped=1" if ok else "/billing?error=The payment was not completed.")
+    ok = billing.finish_checkout(session_id)
+    return go("/billing?welcome=1" if ok else "/billing?error=The card was not saved. Please try again.")
 
 
-@app.post("/billing/bill-now")
-def billing_bill_now():
+@app.post("/billing/close-month")
+def billing_close_month():
     try:
-        billing.flush_pending()
-        billing.bill_now()
+        billing.close_month()
     except Exception as e:
-        return go(f"/billing?error=Could not close the bill: {str(e)[:150]}")
-    return go("/billing?billed=1")
+        return go(f"/billing?error=Could not close the month: {str(e)[:150]}")
+    return go("/billing?closed=1")
 
 
 @app.post("/billing/portal")

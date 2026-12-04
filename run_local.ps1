@@ -13,7 +13,7 @@ if (Test-Path $stripe) {
     $env:STR_WEBHOOK_SECRET = (& $stripe listen --print-secret).Trim()
     $listener = Start-Process -FilePath $stripe -PassThru -WindowStyle Minimized -ArgumentList @(
         "listen", "--forward-to", "localhost:8000/stripe/webhook",
-        "--events", "checkout.session.completed,invoice.paid,invoice.payment_failed,billing.alert.triggered")
+        "--events", "checkout.session.completed,invoice.paid,invoice.payment_action_required,invoice.payment_failed,billing.alert.triggered")
     Write-Host "Stripe listener started (minimised window)."
 } else {
     Write-Host "Stripe CLI not found: payments work, but payment updates will not arrive on this laptop."

@@ -9,11 +9,10 @@
   <div class="card stat"><div class="n">{{ counts.creators }}</div><div class="l">creators</div></div>
   <div class="card stat"><div class="n">{{ counts.contracts }}</div><div class="l">contracts</div></div>
   <div class="card stat"><div class="n">{{ counts.videos }}</div><div class="l">videos checked or in progress</div></div>
-  {% if prepaid %}<div class="card stat"><div class="n">{{ balance|inr }}</div><div class="l">prepaid credit left (<a href="/billing">top up</a>)</div></div>{% endif %}
   <div class="card stat">
     <div class="n">{{ spent|inr }} <span class="muted small">of {{ budget|inr }}</span></div>
     <div class="bar-track"><div class="bar-fill" style="width: {{ [100, (spent * 100 / budget) if budget else 0]|min }}%"></div></div>
-    <div class="l">checking spend this month</div>
+    <div class="l">this month's checks so far (<a href="/billing">billing</a>)</div>
   </div>
 </div>
 

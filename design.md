@@ -23,18 +23,21 @@ Decisions: organisers are fine with Chashma; build starts now; currency is **INR
 8. **Cost control:** the same file under the same locked contract is never sent to the AI twice and never billed twice.
 
 ### 0.2 Stripe (built and tested on the sandbox, 4 Dec)
-- **Pay per minute, prepaid.** A sum **Billing Meter** (`chashma_video_minutes`) on a **metered monthly price** (INR 20 per started minute). Each checked video sends one **meter event** with a stored unique identifier.
-- **Top-ups:** Checkout in payment mode (INR 500 / 1,000 / 2,000). Each paid top-up becomes a **Billing credit grant**. At month end the usage invoice is paid from the credit ("Close this month now" does this on demand for the demo).
-- **Why prepaid:** the sandbox is an Indian individual account. Stripe rejects international cards such as 4242 ("only registered Indian businesses can accept international payments"), and Indian cards cannot be charged later without an e-mandate and advance notice. Use the India test card 4000 0035 6000 0008.
-- **Warnings:** the pre-flight check blocks spending past the credit and flags the monthly budget; a Stripe usage alert fires at the budget.
+Follows the Micro-Transactions pattern in Stripe's "Problems to Build": "let small purchases add up and charge the card once".
+- **Meter and price:** a sum **Billing Meter** (`chashma_video_minutes`) on a **metered monthly price** (INR 20 per started minute), created by the app on first use.
+- **Save the card once:** Checkout in subscription mode; nothing is charged that day.
+- **Each check is a micro-transaction:** one **meter event** per checked video, with a stored unique identifier; the Billing page lists every charge (creator, SKU, video, minutes, amount, recorded by Stripe).
+- **One charge a month:** the subscription invoice totals the minutes and charges the saved card. "Close this month now" does this on demand for the demo.
+- **India:** the sandbox is an Indian individual account. 4242 and any non-INR currency are refused ("only registered Indian businesses can accept international payments"). The India test card 4000 0035 6000 0008 works; Indian rules make the brand approve each automatic charge once, so the monthly invoice shows "Approve and pay" (Stripe invoice page, one 3D Secure step). Tested end to end: card saved, 3 minutes metered, month closed, INR 60 invoice paid.
+- **Warnings:** the cost check before any video is checked compares the batch with the monthly budget; a Stripe usage alert fires at the budget.
 - **Webhooks:** verified, each event stored once, shown to the manager as "Payment updates from Stripe".
-- **Connect:** dropped. Stripe refuses cross-border creator accounts for an Indian platform; the payout statement stays.
+- **Not used:** Connect (cross-border creator accounts are refused for an Indian platform; the payout statement stays), Metronome (sign-in failed), prepaid top-ups (replaced by the pattern above).
 
 ### 0.3 Test material
 Two Red Camel videos filmed by the user: one that meets the made-up contract and one that fails it. All briefs and brands are made up.
 
 ### 0.4 Still to do
-1. Real Claude test on the two videos (a few rupees of credits each; USD 10 credit available).
+1. Real Claude test on the two Red Camel videos (pass and fail) (a few rupees of credits each; USD 10 credit available).
 2. Render deploy (public repo: github.com/HaveSumPatience/chashma).
 3. A short run-through.
 

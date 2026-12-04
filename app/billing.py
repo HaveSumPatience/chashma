@@ -1,19 +1,17 @@
-"""Stripe billing: the brand prepays credit and pays Chashma per started minute of video checked.
+"""Stripe billing: every video check is a micro-transaction; they add up into one monthly charge.
 
-Why prepaid: this sandbox is an Indian account. Indian cards cannot be saved for automatic charges
-without 3D Secure and an e-mandate with advance notice, so a "charge the card at month end" demo
-cannot complete live. Prepaid top-ups are paid on the spot in Checkout and work today.
-
-Pieces:
-- a Billing Meter (sum of minutes) and a metered INR price, created on first use (found again by name)
-- a monthly plan per brand (subscription on the metered price, invoices sent, no card stored)
-- top-ups: Checkout in payment mode; each paid top-up becomes a Stripe Billing credit grant
+This follows Stripe's micro-transactions pattern ("let small purchases add up and charge the card once"):
+- a Billing Meter (sum of minutes) and a metered monthly INR price, created on first use (found again by name)
+- Checkout in subscription mode saves the brand's card once (nothing is charged that day)
 - one meter event per checked video (a stored unique identifier, so retries never double count)
-- month end: the usage invoice is paid from the credit grants
+- at period end Stripe totals the minutes into one invoice and charges the saved card
 - a Stripe usage alert at the monthly budget, delivered as the billing.alert.triggered webhook
 - webhooks verified with the signing secret and stored once per event id
+
+India note: this sandbox is an Indian account, so test with the India card 4000 0035 6000 0008.
+Indian rules make the brand approve each automatic card charge once (3D Secure), so the monthly
+invoice may wait for one click on Stripe's invoice page: one approval for the whole month.
 """
-import json
 import logging
 import time
 import uuid
@@ -65,7 +63,7 @@ def catalog() -> dict:
     return _catalog
 
 
-# ---------------- account state ----------------
+# ---------------- plan ----------------
 
 def account() -> dict:
     return {
@@ -73,7 +71,6 @@ def account() -> dict:
         "email": db.setting("brand_email"),
         "customer_id": db.setting("stripe_customer_id"),
         "subscription_id": db.setting("stripe_subscription_id"),
-        "alert_id": db.setting("stripe_alert_id"),
     }
 
 
@@ -81,11 +78,8 @@ def active() -> bool:
     return bool(db.setting("stripe_subscription_id"))
 
 
-TOPUP_PACKS = [500, 1000, 2000]
-
-
-def start_plan(brand_name: str, email: str):
-    """Customer + monthly metered plan. No card is stored: usage is paid from prepaid credit."""
+def start_checkout(brand_name: str, email: str, base_url: str) -> str:
+    """Stripe Checkout in subscription mode: saves the card, charges nothing today."""
     cat = catalog()
     db.set_setting("brand_name", brand_name)
     db.set_setting("brand_email", email)
@@ -93,63 +87,27 @@ def start_plan(brand_name: str, email: str):
     if not cus_id:
         cus_id = stripe.Customer.create(name=brand_name, email=email, metadata={"app": "chashma"}).id
         db.set_setting("stripe_customer_id", cus_id)
-    if not db.setting("stripe_subscription_id"):
-        sub = stripe.Subscription.create(
-            customer=cus_id, items=[{"price": cat["price_id"]}],
-            collection_method="send_invoice", days_until_due=7, metadata={"app": "chashma"},
-        )
-        db.set_setting("stripe_subscription_id", sub.id)
-    sync_alert()
-
-
-def start_topup(amount_inr: int, base_url: str) -> str:
     session = stripe.checkout.Session.create(
-        mode="payment",
-        customer=db.setting("stripe_customer_id"),
-        line_items=[{"quantity": 1, "price_data": {
-            "currency": "inr", "unit_amount": amount_inr * 100,
-            "product_data": {"name": f"Chashma prepaid credit (₹{amount_inr:,})",
-                             "description": f"About {amount_inr // PRICE_PER_MINUTE_INR} minutes of video checks"}}}],
-        invoice_creation={"enabled": True},
+        mode="subscription",
+        customer=cus_id,
+        line_items=[{"price": cat["price_id"]}],
         success_url=f"{base_url}billing/done?session_id={{CHECKOUT_SESSION_ID}}",
-        cancel_url=f"{base_url}billing",
-        metadata={"app": "chashma", "kind": "topup", "amount_inr": str(amount_inr)},
+        cancel_url=f"{base_url}billing?cancelled=1",
+        metadata={"app": "chashma"},
     )
     return session.url
 
 
-def finish_topup(session_id: str) -> bool:
-    """Turn a paid top-up into a Stripe credit grant. Runs from the success page and the webhook; only once."""
+def finish_checkout(session_id: str) -> bool:
+    """Called from the success page and from the webhook; safe to run twice."""
     s = stripe.checkout.Session.retrieve(session_id)
-    md = s.metadata.to_dict() if s.metadata else {}
-    if s.payment_status != "paid" or md.get("kind") != "topup":
+    if s.status != "complete" or not s.subscription:
         return False
-    amount = int(md["amount_inr"])
-    with db.connect() as c:
-        cur = c.execute("INSERT OR IGNORE INTO topups(session_id, amount_inr, created_at) VALUES (?,?,?)",
-                        (session_id, amount, db.now()))
-        if cur.rowcount == 0:
-            return True  # already granted
-    try:
-        grant = stripe.billing.CreditGrant.create(
-            customer=s.customer, name=f"Prepaid top-up ₹{amount:,}", category="paid",
-            amount={"type": "monetary", "monetary": {"currency": "inr", "value": amount * 100}},
-            applicability_config={"scope": {"price_type": "metered"}},
-            metadata={"checkout_session": session_id},
-            idempotency_key=f"grant-{session_id}",
-        )
-        db.run("UPDATE topups SET credit_grant_id = ? WHERE session_id = ?", (grant.id, session_id))
-    except stripe.StripeError as e:
-        log.warning("credit grant failed for %s: %s", session_id, e)
-    db.set_setting("payment_problem", "")
+    db.set_setting("stripe_customer_id", s.customer)
+    db.set_setting("stripe_subscription_id", s.subscription)
+    sync_alert()
+    flush_pending()
     return True
-
-
-def balance_inr() -> int:
-    """Prepaid credit left: top-ups paid minus video minutes checked (Stripe applies the same credit at month end)."""
-    paid = db.one("SELECT COALESCE(SUM(amount_inr),0) s FROM topups")["s"]
-    used = db.one("SELECT COALESCE(SUM(amount_inr),0) s FROM usage")["s"]
-    return int(paid - used)
 
 
 def sync_alert():
@@ -184,7 +142,7 @@ def sync_alert():
         log.warning("could not create usage alert: %s", e)
 
 
-# ---------------- usage ----------------
+# ---------------- usage: one meter event per checked video ----------------
 
 def report_usage(video_id: int):
     """Send one meter event for a checked video. Never raises: the review must not fail because of billing."""
@@ -205,12 +163,8 @@ def report_usage(video_id: int):
         )
         db.run("UPDATE usage SET stripe_status = 'sent' WHERE video_id = ?", (video_id,))
     except stripe.StripeError as e:
-        msg = str(e)
-        if "identifier" in msg and "already" in msg:  # sent before, Stripe kept the first one
-            db.run("UPDATE usage SET stripe_status = 'sent' WHERE video_id = ?", (video_id,))
-        else:
-            log.warning("meter event failed for video %s: %s", video_id, e)
-            db.run("UPDATE usage SET stripe_status = 'error' WHERE video_id = ?", (video_id,))
+        log.warning("meter event failed for video %s: %s", video_id, e)
+        db.run("UPDATE usage SET stripe_status = 'error' WHERE video_id = ?", (video_id,))
 
 
 def flush_pending():
@@ -219,30 +173,37 @@ def flush_pending():
 
 
 def summary() -> dict:
-    """What the billing page shows: this month's bill so far and past documents."""
-    out = {"upcoming": None, "invoices": [], "error": None}
+    """What the billing page shows: this month's bill so far, the saved card, and past invoices."""
+    out = {"upcoming": None, "invoices": [], "card": None, "awaiting": None, "error": None}
     cus, sub = db.setting("stripe_customer_id"), db.setting("stripe_subscription_id")
     if not (cus and sub):
         return out
     try:
+        s = stripe.Subscription.retrieve(sub)
+        if s.default_payment_method:
+            pm = stripe.PaymentMethod.retrieve(s.default_payment_method)
+            out["card"] = f"{pm.card.brand.title()} ending {pm.card.last4}"
         up = stripe.Invoice.create_preview(customer=cus, subscription=sub)
         minutes = sum((line.quantity or 0) for line in up.lines.data)
-        out["upcoming"] = {"subtotal": up.subtotal / 100, "due": up.amount_due / 100,
-                           "credit": (up.subtotal - up.total) / 100, "minutes": minutes}
+        out["upcoming"] = {"total": up.total / 100, "minutes": minutes, "period_end": up.period_end}
         for inv in stripe.Invoice.list(customer=cus, limit=12).data:
-            if inv.subtotal == 0:
-                continue  # empty first invoice of a metered plan: noise for a brand manager
-            kind = "Monthly usage" if (inv.billing_reason or "").startswith("subscription") else "Top-up receipt"
-            out["invoices"].append({"number": inv.number or "draft", "kind": kind, "subtotal": inv.subtotal / 100,
-                                    "due": inv.amount_due / 100, "paid": inv.amount_paid / 100,
-                                    "status": inv.status, "url": inv.hosted_invoice_url})
+            if inv.total == 0:
+                continue  # the empty first invoice of a metered plan is noise for a brand manager
+            row = {"number": inv.number or "draft", "total": inv.total / 100, "status": inv.status,
+                   "url": inv.hosted_invoice_url,
+                   "date": time.strftime("%d %b %Y", time.gmtime(inv.created))}
+            out["invoices"].append(row)
+            if inv.status == "open" and not out["awaiting"]:
+                out["awaiting"] = row
     except stripe.StripeError as e:
         out["error"] = str(e.user_message or e)[:200]
     return out
 
 
-def bill_now():
-    """Close the month now (for the demo): Stripe totals the minutes, applies the prepaid credit and finalises the invoice."""
+def close_month():
+    """Close the billing period now (for the demo). Stripe totals the minutes into one invoice and
+    charges the saved card; with an Indian card the brand approves it once on Stripe's invoice page."""
+    flush_pending()
     sub = stripe.Subscription.modify(db.setting("stripe_subscription_id"),
                                      billing_cycle_anchor={"type": "now"}, proration_behavior="none")
     inv_id = sub.latest_invoice if isinstance(sub.latest_invoice, str) else getattr(sub.latest_invoice, "id", None)
@@ -264,13 +225,13 @@ def portal_url(base_url: str) -> str | None:
 # ---------------- webhooks ----------------
 
 FRIENDLY = {
-    "checkout.session.completed": "Top-up paid",
-    "invoice.paid": "Invoice paid",
+    "checkout.session.completed": "Card saved, plan started",
+    "invoice.paid": "Monthly bill paid",
+    "invoice.payment_action_required": "Monthly bill ready: waiting for your approval",
     "invoice.payment_failed": "Payment failed",
     "billing.alert.triggered": "Monthly budget reached (Stripe usage alert)",
-    "invoice.created": "Invoice created",
-    "invoice.finalized": "Invoice finalised",
 }
+WEBHOOK_EVENTS = list(FRIENDLY)
 
 
 def handle_webhook(payload: bytes, sig: str) -> tuple[int, str]:
@@ -286,21 +247,20 @@ def handle_webhook(payload: bytes, sig: str) -> tuple[int, str]:
     raw = event.data.object
     obj = raw.to_dict() if hasattr(raw, "to_dict") else dict(raw)
     note = ""
-    if event.type == "checkout.session.completed" and (obj.get("metadata") or {}).get("kind") == "topup":
-        finish_topup(obj["id"])
-        note = f"₹{int(obj['metadata']['amount_inr']):,} added as credit"
+    if event.type == "checkout.session.completed" and obj.get("mode") == "subscription":
+        finish_checkout(obj["id"])
     elif event.type == "invoice.paid":
-        if obj.get("amount_paid", 0) == 0 and obj.get("subtotal", 0) > 0:
-            note = f"₹{obj['subtotal'] / 100:,.0f} of video checks, paid from credit (invoice {obj.get('number') or ''})"
-        else:
-            note = f"₹{obj['amount_paid'] / 100:,.0f} paid (invoice {obj.get('number') or ''})"
+        if obj.get("total", 0) == 0:
+            return 200, "zero invoice ignored"
+        note = f"₹{obj['amount_paid'] / 100:,.2f} charged to the saved card (invoice {obj.get('number') or ''})"
+        db.set_setting("payment_problem", "")
+    elif event.type == "invoice.payment_action_required":
+        note = f"₹{obj['amount_due'] / 100:,.2f}: approve it on the Billing page"
     elif event.type == "invoice.payment_failed":
-        note = f"₹{obj['amount_due'] / 100:,.0f} could not be charged"
+        note = f"₹{obj['amount_due'] / 100:,.2f} could not be charged"
         db.set_setting("payment_problem", "1")
     elif event.type == "billing.alert.triggered":
         note = f"{obj.get('value')} minutes this period"
-    if event.type == "invoice.paid":
-        db.set_setting("payment_problem", "")
     db.run("INSERT OR IGNORE INTO webhook_events(id, type, note, created_at) VALUES (?,?,?,?)",
            (event.id, event.type, note, db.now()))
     return 200, "ok"

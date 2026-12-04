@@ -21,7 +21,7 @@
 </div></header>
 <main>
 {% if payment_problem %}<div class="alert error">Your last payment failed, so video checks are paused. <a href="/billing">Go to Billing</a>.</div>
-{% elif billing_needed %}<div class="alert near">Start your plan and add credit to begin checking videos. <a href="/billing">Go to Billing</a>.</div>{% endif %}
+{% elif billing_needed %}<div class="alert near">Save a card on the Billing page to start checking videos. <a href="/billing">Go to Billing</a>.</div>{% endif %}
 {% block content %}{% endblock %}
 </main>
 </body>

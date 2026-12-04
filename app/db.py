@@ -83,12 +83,6 @@ CREATE TABLE IF NOT EXISTS usage (
     meter_identifier TEXT,        -- unique per charge, so Stripe drops only true retries
     created_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS topups (
-    session_id TEXT PRIMARY KEY,  -- Stripe Checkout session: each top-up is credited once
-    amount_inr INTEGER NOT NULL,
-    credit_grant_id TEXT,
-    created_at TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS webhook_events (
     id TEXT PRIMARY KEY,          -- Stripe event id: each event is handled once
     type TEXT NOT NULL,
