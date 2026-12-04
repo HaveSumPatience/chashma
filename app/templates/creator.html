@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ cr.name }}{% endblock %}
+{% block content %}
+<h1>{{ cr.name }} <span class="muted small">{{ cr.handle }}</span></h1>
+<p class="sub">{{ cr.platform }} · {{ cr.country }}{% if cr.followers %} · {{ "{:,}".format(cr.followers) }} followers{% endif %}</p>
+
+<h2>Contracts</h2>
+<div class="card">
+<table>
+  <tr><th>Contract</th><th>SKU</th><th>Status</th><th>Approved videos</th></tr>
+  {% for x in contracts %}
+  <tr><td><a href="/contracts/{{ x.c.id }}">{{ x.c.title }}</a></td><td>{{ x.c.sku_code }}</td>
+      <td><span class="pill {{ x.c.status }}">{{ x.c.status }}</span></td>
+      <td>{{ x.progress.approved }} of {{ x.progress.required }}</td></tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">No contracts yet.</td></tr>
+  {% endfor %}
+</table>
+<p><a class="btn" href="/contracts/new?creator_id={{ cr.id }}">New contract</a></p>
+</div>
+
+<h2>Videos</h2>
+{% include "_videos.html" %}
+{% endblock %}

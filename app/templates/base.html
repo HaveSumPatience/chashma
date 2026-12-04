@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Chashma{% endblock %} · Chashma</title>
+<link rel="stylesheet" href="/static/style.css">
+{% block head %}{% endblock %}
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/">Chashma</a>
+  <nav>
+    <a href="/creators">Creators</a>
+    <a href="/skus">SKUs</a>
+    <a href="/payouts">Payouts</a>
+    <a href="/settings">Budget</a>
+  </nav>
+  <span class="mode {{ 'real' if ai_mode == 'real' else '' }}">AI: {{ 'Claude' if ai_mode == 'real' else 'fake (free)' }}</span>
+</div></header>
+<main>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

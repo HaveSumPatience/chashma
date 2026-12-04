@@ -1,0 +1,34 @@
+"""Settings loaded from chashma/.env. Secrets never leave this module as plain text in logs."""
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+
+DATA_DIR = Path(os.getenv("CHASHMA_DATA_DIR", ROOT / "data"))
+UPLOAD_DIR = DATA_DIR / "uploads"
+FRAME_DIR = DATA_DIR / "frames"
+DB_PATH = DATA_DIR / "chashma.db"
+for d in (DATA_DIR, UPLOAD_DIR, FRAME_DIR):
+    d.mkdir(parents=True, exist_ok=True)
+
+STRIPE_SECRET_KEY = os.getenv("STR_TEST_KEY", "")
+STRIPE_WEBHOOK_SECRET = os.getenv("STR_WEBHOOK_SECRET", "")
+ANTHROPIC_API_KEY = os.getenv("ANT_TEST_KEY", "")
+
+if STRIPE_SECRET_KEY.startswith(("sk_live", "rk_live")):
+    raise SystemExit("Refusing to start: a live Stripe key was found. Chashma runs in test mode only.")
+
+# "fake" returns canned AI answers so building and testing costs nothing.
+# Set CHASHMA_AI=real in .env (or the shell) to call Claude.
+AI_MODE = os.getenv("CHASHMA_AI", "fake").lower()
+MODEL = os.getenv("CHASHMA_MODEL", "claude-opus-5-5")
+
+CURRENCY = "inr"
+PRICE_PER_MINUTE_INR = int(os.getenv("CHASHMA_PRICE_PER_MINUTE_INR", "20"))
+DEFAULT_MONTHLY_BUDGET_INR = int(os.getenv("CHASHMA_MONTHLY_BUDGET_INR", "2000"))
+
+MAX_FRAMES = 20
+FRAME_LONG_SIDE = 768

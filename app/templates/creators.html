@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Creators{% endblock %}
+{% block content %}
+<h1>Creators</h1>
+<p class="sub">Each creator has one or more contracts, each tied to a SKU.</p>
+<div class="card">
+<table>
+  <tr><th>Name</th><th>Handle</th><th>Platform</th><th>Country</th><th>Followers</th><th>Contracts</th></tr>
+  {% for c in creators %}
+  <tr><td><a href="/creators/{{ c.id }}">{{ c.name }}</a></td><td>{{ c.handle }}</td><td>{{ c.platform }}</td>
+      <td>{{ c.country }}</td><td>{{ "{:,}".format(c.followers) if c.followers else "" }}</td><td>{{ c.n_contracts }}</td></tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">No creators yet.</td></tr>
+  {% endfor %}
+</table>
+</div>
+<div class="card">
+<h2 style="margin-top:0">Add a creator</h2>
+<form class="stack" method="post" action="/creators">
+  <div class="row">
+    <div><label>Name</label><input type="text" name="name" required></div>
+    <div><label>Handle</label><input type="text" name="handle" placeholder="@handle"></div>
+  </div>
+  <div class="row">
+    <div><label>Platform</label>
+      <select name="platform"><option>YouTube Shorts</option><option>Instagram Reels</option><option>TikTok</option><option>YouTube</option></select></div>
+    <div><label>Country</label><input type="text" name="country" placeholder="UK"></div>
+    <div><label>Followers</label><input type="text" name="followers" placeholder="42,000"></div>
+  </div>
+  <p><button>Add creator</button></p>
+</form>
+</div>
+{% endblock %}

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chashma Architecture</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1d2030;--muted:#5c6178;--line:#d9dce8;--accent:#5b5bd6;--accent-soft:#eceefe;--ai:#b45309;--ai-soft:#fff4e5;--money:#0f7b5f;--money-soft:#e7f6f0;--ext:#475569;--ext-soft:#eef1f5;--rule:#b42318;--rule-soft:#fdecea}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#12141c;--card:#1b1e29;--ink:#e8e9f0;--muted:#a0a4b8;--line:#343a4f;--accent:#9a9af5;--accent-soft:#262a48;--ai:#f0b35a;--ai-soft:#3a2c17;--money:#4fd1a5;--money-soft:#16352c;--ext:#a7b3c6;--ext-soft:#252b36;--rule:#f28b82;--rule-soft:#3b1f1d}}
+:root[data-theme="dark"]{--bg:#12141c;--card:#1b1e29;--ink:#e8e9f0;--muted:#a0a4b8;--line:#343a4f;--accent:#9a9af5;--accent-soft:#262a48;--ai:#f0b35a;--ai-soft:#3a2c17;--money:#4fd1a5;--money-soft:#16352c;--ext:#a7b3c6;--ext-soft:#252b36;--rule:#f28b82;--rule-soft:#3b1f1d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Segoe UI",system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:28px 16px 64px}
+h1{font-size:28px;margin:0 0 4px}
+h2{font-size:21px;margin:36px 0 8px}
+.lede{color:var(--muted);margin:0 0 18px}
+.fig{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;overflow-x:auto}
+.fig svg{display:block;min-width:900px;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin:8px 2px 0}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1.5px solid currentColor}
+.l-app{color:var(--accent)} .l-ai{color:var(--ai)} .l-money{color:var(--money)} .l-ext{color:var(--ext)} .l-rule{color:var(--rule)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:10px 0}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px}
+th{background:var(--accent-soft)}
+code{font-family:Consolas,monospace;font-size:13px;background:var(--accent-soft);padding:1px 5px;border-radius:4px}
+.small{font-size:13px;color:var(--muted)}
+/* svg styling */
+svg text{fill:var(--ink);font-family:"Segoe UI",system-ui,sans-serif}
+svg .t{font-size:14px;font-weight:600}
+svg .s{font-size:12px;fill:var(--muted)}
+svg .h{font-size:13px;font-weight:700;letter-spacing:.04em;fill:var(--muted)}
+svg .box{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+svg .app{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+svg .ai{fill:var(--ai-soft);stroke:var(--ai);stroke-width:1.5}
+svg .money{fill:var(--money-soft);stroke:var(--money);stroke-width:1.5}
+svg .ext{fill:var(--ext-soft);stroke:var(--ext);stroke-width:1.5}
+svg .rule{fill:var(--rule-soft);stroke:var(--rule);stroke-width:1.5}
+svg .zone{fill:none;stroke:var(--line);stroke-width:1.5;stroke-dasharray:6 5}
+svg .ln{stroke:var(--muted);stroke-width:1.5;fill:none}
+svg .ln-money{stroke:var(--money);stroke-width:1.8;fill:none}
+svg .ln-ai{stroke:var(--ai);stroke-width:1.8;fill:none}
+svg .life{stroke:var(--line);stroke-width:1.5;stroke-dasharray:4 4}
+svg .lbl{font-size:12px;fill:var(--muted)}
+svg .arrowhead{fill:var(--muted)}
+svg .arrowhead-money{fill:var(--money)}
+svg .arrowhead-ai{fill:var(--ai)}
+</style>
+</head>
+<body>
+<main>
+<h1>Chashma architecture</h1>
+<p class="lede">Proposed for the 5 Dec 2026 showcase. Companion to <a href="design.md">design.md</a> (draft, not yet approved). Everything runs on one laptop in test mode.</p>
+
+<div class="legend"><span class="l-app">Our app</span><span class="l-ai">AI and media</span><span class="l-money">Money (Stripe, Metronome)</span><span class="l-ext">People and storage</span><span class="l-rule">Locked rule</span></div>
+
+<!-- ============================================================ 1. COMPONENT MAP -->
+<h2>1. Components</h2>
+<div class="fig">
+<svg viewBox="0 0 1120 600" role="img" aria-label="Chashma component map">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrowhead-money"/></marker>
+<marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrowhead-ai"/></marker>
+</defs>
+
+<!-- people -->
+<text x="20" y="30" class="h">PEOPLE</text>
+<rect x="20" y="50" width="170" height="70" rx="10" class="ext"/>
+<text x="105" y="80" text-anchor="middle" class="t">Brand</text>
+<text x="105" y="100" text-anchor="middle" class="s">browser: deals, review, bills</text>
+<rect x="20" y="150" width="170" height="70" rx="10" class="ext"/>
+<text x="105" y="180" text-anchor="middle" class="t">Creator</text>
+<text x="105" y="200" text-anchor="middle" class="s">phone link: accept, upload</text>
+
+<!-- app zone -->
+<rect x="230" y="40" width="520" height="540" rx="14" class="zone"/>
+<text x="250" y="30" class="h">CHASHMA SERVER (FASTAPI)</text>
+
+<rect x="250" y="55" width="230" height="64" rx="10" class="app"/>
+<text x="365" y="82" text-anchor="middle" class="t">Pages (Jinja2 + JS)</text>
+<text x="365" y="101" text-anchor="middle" class="s">brand console, creator page</text>
+
+<rect x="500" y="55" width="230" height="64" rx="10" class="rule"/>
+<text x="615" y="82" text-anchor="middle" class="t">Deals and lock</text>
+<text x="615" y="101" text-anchor="middle" class="s">versions, SHA-256, R1 R2</text>
+
+<rect x="250" y="140" width="230" height="64" rx="10" class="app"/>
+<text x="365" y="167" text-anchor="middle" class="t">Contract reader</text>
+<text x="365" y="186" text-anchor="middle" class="s">PDF to deal record, linter R5</text>
+
+<rect x="500" y="140" width="230" height="64" rx="10" class="app"/>
+<text x="615" y="167" text-anchor="middle" class="t">Check pipeline</text>
+<text x="615" y="186" text-anchor="middle" class="s">frames, transcript, rules</text>
+
+<rect x="250" y="225" width="230" height="64" rx="10" class="rule"/>
+<text x="365" y="252" text-anchor="middle" class="t">Lane router</text>
+<text x="365" y="271" text-anchor="middle" class="s">pass, back, review (R3 R4)</text>
+
+<rect x="500" y="225" width="230" height="64" rx="10" class="app"/>
+<text x="615" y="252" text-anchor="middle" class="t">Claim Recall</text>
+<text x="615" y="271" text-anchor="middle" class="s">FTS5 search + AI confirm</text>
+
+<rect x="250" y="310" width="230" height="64" rx="10" class="money"/>
+<text x="365" y="337" text-anchor="middle" class="t">Billing service</text>
+<text x="365" y="356" text-anchor="middle" class="s">usage events, close month</text>
+
+<rect x="500" y="310" width="230" height="64" rx="10" class="money"/>
+<text x="615" y="337" text-anchor="middle" class="t">Webhook receiver</text>
+<text x="615" y="356" text-anchor="middle" class="s">verify, de-duplicate, act</text>
+
+<rect x="250" y="420" width="480" height="64" rx="10" class="ext"/>
+<text x="490" y="447" text-anchor="middle" class="t">SQLite + FTS5</text>
+<text x="490" y="466" text-anchor="middle" class="s">deals and versions, checks, verdicts, segments, usage, webhooks</text>
+
+<rect x="250" y="500" width="480" height="60" rx="10" class="ext"/>
+<text x="490" y="526" text-anchor="middle" class="t">Local files</text>
+<text x="490" y="545" text-anchor="middle" class="s">contracts, videos, frames, SKU reference photos (never leave the laptop except frames)</text>
+
+<!-- external -->
+<text x="800" y="30" class="h">OUTSIDE SERVICES AND LOCAL TOOLS</text>
+<rect x="800" y="55" width="300" height="64" rx="10" class="ai"/>
+<text x="950" y="82" text-anchor="middle" class="t">Claude API (Opus 5.5)</text>
+<text x="950" y="101" text-anchor="middle" class="s">PDF reading, frames, claims, JSON out</text>
+
+<rect x="800" y="140" width="300" height="64" rx="10" class="ai"/>
+<text x="950" y="167" text-anchor="middle" class="t">ffmpeg + faster-whisper (local)</text>
+<text x="950" y="186" text-anchor="middle" class="s">frames, audio, timed transcript</text>
+
+<rect x="800" y="270" width="300" height="64" rx="10" class="money"/>
+<text x="950" y="297" text-anchor="middle" class="t">Metronome sandbox</text>
+<text x="950" y="316" text-anchor="middle" class="s">metrics, rate card, contract, alerts</text>
+
+<rect x="800" y="370" width="300" height="64" rx="10" class="money"/>
+<text x="950" y="397" text-anchor="middle" class="t">Stripe sandbox</text>
+<text x="950" y="416" text-anchor="middle" class="s">Checkout, customers, invoices, card</text>
+
+<rect x="800" y="470" width="300" height="56" rx="10" class="ext"/>
+<text x="950" y="495" text-anchor="middle" class="t">Stripe CLI (stripe listen)</text>
+<text x="950" y="513" text-anchor="middle" class="s">forwards webhooks to localhost</text>
+
+<!-- arrows: people to pages -->
+<path d="M190 85 H250" class="ln" marker-end="url(#a)"/>
+<path d="M190 185 H220 V100 H250" class="ln" marker-end="url(#a)"/>
+<!-- pipeline to AI -->
+<path d="M730 160 H800" class="ln-ai" marker-end="url(#aa)"/>
+<path d="M730 185 H765 V95 H800" class="ln-ai" marker-end="url(#aa)"/>
+<path d="M480 165 H490 V20 H780 V75 H800" class="ln-ai" marker-end="url(#aa)"/>
+<!-- billing to metronome -->
+<path d="M480 330 H492 V392 H770 V300 H800" class="ln-money" marker-end="url(#am)"/>
+<text x="560" y="408" class="lbl">usage events</text>
+<!-- metronome to stripe -->
+<path d="M950 334 V370" class="ln-money" marker-end="url(#am)"/>
+<text x="960" y="356" class="lbl">invoice sync</text>
+<!-- stripe to cli to webhook -->
+<path d="M950 434 V470" class="ln-money" marker-end="url(#am)"/>
+<path d="M800 498 H760 V342 H730" class="ln-money" marker-end="url(#am)"/>
+<!-- metronome alert -->
+<path d="M800 290 H745 V330 H730" class="ln-money" marker-end="url(#am)"/>
+<text x="808" y="262" class="lbl">spend alert to webhook receiver</text>
+<!-- db -->
+<path d="M365 374 V420" class="ln" marker-end="url(#a)"/>
+</svg>
+</div>
+
+<!-- ============================================================ 2. CHECK SEQUENCE -->
+<h2>2. One video check, step by step</h2>
+<div class="fig">
+<svg viewBox="0 0 1120 640" role="img" aria-label="Sequence of one video check">
+<defs>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker>
+<marker id="bm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrowhead-money"/></marker>
+<marker id="ba" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrowhead-ai"/></marker>
+</defs>
+<!-- heads -->
+<rect x="30" y="20" width="140" height="44" rx="8" class="ext"/><text x="100" y="47" text-anchor="middle" class="t">Creator</text>
+<rect x="230" y="20" width="160" height="44" rx="8" class="app"/><text x="310" y="47" text-anchor="middle" class="t">Chashma</text>
+<rect x="450" y="20" width="160" height="44" rx="8" class="ai"/><text x="530" y="47" text-anchor="middle" class="t">ffmpeg + whisper</text>
+<rect x="670" y="20" width="140" height="44" rx="8" class="ai"/><text x="740" y="47" text-anchor="middle" class="t">Claude</text>
+<rect x="870" y="20" width="200" height="44" rx="8" class="money"/><text x="970" y="47" text-anchor="middle" class="t">Metronome</text>
+<!-- lifelines -->
+<line x1="100" y1="64" x2="100" y2="620" class="life"/>
+<line x1="310" y1="64" x2="310" y2="620" class="life"/>
+<line x1="530" y1="64" x2="530" y2="620" class="life"/>
+<line x1="740" y1="64" x2="740" y2="620" class="life"/>
+<line x1="970" y1="64" x2="970" y2="620" class="life"/>
+
+<path d="M100 100 H306" class="ln" marker-end="url(#b)"/><text x="110" y="92" class="lbl">1. upload draft video (deal link)</text>
+<rect x="320" y="112" width="260" height="40" rx="6" class="rule"/><text x="330" y="137" class="s" style="fill:var(--ink)">2. both sides accepted this version? (R1)</text>
+<path d="M310 180 H526" class="ln-ai" marker-end="url(#ba)"/><text x="320" y="172" class="lbl">3. extract frames + audio</text>
+<path d="M530 210 H314" class="ln-ai" marker-end="url(#ba)"/><text x="330" y="202" class="lbl">4. frames + transcript with seconds</text>
+<rect x="320" y="222" width="260" height="40" rx="6" class="app"/><text x="330" y="247" class="s" style="fill:var(--ink)">5. plain-code rules: disclosure, code</text>
+<path d="M310 290 H736" class="ln-ai" marker-end="url(#ba)"/><text x="320" y="282" class="lbl">6. frames + transcript + rules + SKU photos</text>
+<path d="M740 320 H314" class="ln-ai" marker-end="url(#ba)"/><text x="330" y="312" class="lbl">7. JSON: SKU seen, seconds visible, claims, unsure items</text>
+<rect x="320" y="332" width="260" height="40" rx="6" class="rule"/><text x="330" y="357" class="s" style="fill:var(--ink)">8. evidence required (R3); route lanes (R4)</text>
+<rect x="320" y="384" width="260" height="40" rx="6" class="app"/><text x="330" y="409" class="s" style="fill:var(--ink)">9. save verdicts + searchable segments</text>
+<path d="M310 452 H966" class="ln-money" marker-end="url(#bm)"/><text x="320" y="444" class="lbl">10. usage event: minutes, depth, market, sku, campaign</text>
+<path d="M306 492 H104" class="ln" marker-end="url(#b)"/><text x="120" y="484" class="lbl">11. results with exact seconds</text>
+<rect x="870" y="512" width="200" height="40" rx="6" class="money"/><text x="880" y="537" class="s" style="fill:var(--ink)">live spend per campaign</text>
+<path d="M970 580 H314" class="ln-money" stroke-dasharray="6 4" marker-end="url(#bm)"/><text x="330" y="572" class="lbl">12. (only at the cap) spend alert: pause deep checks (R6)</text>
+</svg>
+</div>
+
+<!-- ============================================================ 3. MONEY -->
+<h2>3. How money moves</h2>
+<div class="fig">
+<svg viewBox="0 0 1120 330" role="img" aria-label="Money flow">
+<defs>
+<marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrowhead-money"/></marker>
+</defs>
+<rect x="20" y="40" width="180" height="70" rx="10" class="ext"/><text x="110" y="70" text-anchor="middle" class="t">Brand saves card</text><text x="110" y="90" text-anchor="middle" class="s">Checkout, setup mode</text>
+<rect x="250" y="40" width="190" height="70" rx="10" class="money"/><text x="345" y="70" text-anchor="middle" class="t">Account active</text><text x="345" y="90" text-anchor="middle" class="s">checkout.session.completed</text>
+<rect x="490" y="40" width="190" height="70" rx="10" class="app"/><text x="585" y="70" text-anchor="middle" class="t">Checks run</text><text x="585" y="90" text-anchor="middle" class="s">one usage event each</text>
+<rect x="730" y="40" width="170" height="70" rx="10" class="money"/><text x="815" y="70" text-anchor="middle" class="t">Metronome rates</text><text x="815" y="90" text-anchor="middle" class="s">light 0.10, deep 0.30</text>
+<rect x="940" y="40" width="160" height="70" rx="10" class="money"/><text x="1020" y="70" text-anchor="middle" class="t">Invoice</text><text x="1020" y="90" text-anchor="middle" class="s">lines by SKU, campaign</text>
+
+<rect x="730" y="200" width="170" height="70" rx="10" class="money"/><text x="815" y="230" text-anchor="middle" class="t">Stripe charges card</text><text x="815" y="250" text-anchor="middle" class="s">test card 4242</text>
+<rect x="490" y="200" width="190" height="70" rx="10" class="money"/><text x="585" y="230" text-anchor="middle" class="t">invoice.paid</text><text x="585" y="250" text-anchor="middle" class="s">webhook to Chashma</text>
+<rect x="250" y="200" width="190" height="70" rx="10" class="app"/><text x="345" y="230" text-anchor="middle" class="t">Report unlocked</text><text x="345" y="250" text-anchor="middle" class="s">monthly compliance PDF</text>
+<rect x="20" y="200" width="180" height="70" rx="10" class="rule"/><text x="110" y="230" text-anchor="middle" class="t">payment_failed</text><text x="110" y="250" text-anchor="middle" class="s">new checks paused</text>
+
+<path d="M200 75 H246" class="ln-money" marker-end="url(#c)"/>
+<path d="M440 75 H486" class="ln-money" marker-end="url(#c)"/>
+<path d="M680 75 H726" class="ln-money" marker-end="url(#c)"/>
+<path d="M900 75 H936" class="ln-money" marker-end="url(#c)"/>
+<path d="M1020 110 V235 H904" class="ln-money" marker-end="url(#c)"/>
+<path d="M730 235 H684" class="ln-money" marker-end="url(#c)"/>
+<path d="M490 235 H444" class="ln-money" marker-end="url(#c)"/>
+<path d="M815 270 V300 H110 V274" class="ln-money" stroke-dasharray="6 4" marker-end="url(#c)"/>
+<text x="400" y="318" class="lbl">if the card fails</text>
+<text x="1030" y="170" class="lbl">sync</text>
+</svg>
+</div>
+<p class="small">We never touch creator fees: the brand pays creators directly (rule R7). Fallback if Metronome cannot reach the Stripe sandbox: three Stripe meters (light, deep, deal set-ups) on metered prices, same webhooks.</p>
+
+<!-- ============================================================ 4. LOCK -->
+<h2>4. The lock (rules R1 and R2)</h2>
+<div class="fig">
+<svg viewBox="0 0 1120 250" role="img" aria-label="Deal lock states">
+<defs>
+<marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker>
+</defs>
+<rect x="20" y="70" width="180" height="70" rx="35" class="app"/><text x="110" y="100" text-anchor="middle" class="t">Draft</text><text x="110" y="120" text-anchor="middle" class="s">AI-filled, brand edits</text>
+<rect x="260" y="70" width="200" height="70" rx="35" class="app"/><text x="360" y="100" text-anchor="middle" class="t">Brand accepted</text><text x="360" y="120" text-anchor="middle" class="s">hash stored</text>
+<rect x="520" y="70" width="200" height="70" rx="35" class="rule"/><text x="620" y="100" text-anchor="middle" class="t">Locked</text><text x="620" y="120" text-anchor="middle" class="s">creator accepted same hash</text>
+<rect x="780" y="70" width="190" height="70" rx="35" class="money"/><text x="875" y="100" text-anchor="middle" class="t">Checks allowed</text><text x="875" y="120" text-anchor="middle" class="s">billed per minute</text>
+<path d="M200 105 H256" class="ln" marker-end="url(#d)"/>
+<path d="M460 105 H516" class="ln" marker-end="url(#d)"/>
+<path d="M720 105 H776" class="ln" marker-end="url(#d)"/>
+<path d="M620 140 V200 H110 V144" class="ln" stroke-dasharray="6 4" marker-end="url(#d)"/>
+<text x="250" y="220" class="lbl">any change = new version (old one kept for ever), both must accept again</text>
+<text x="230" y="60" class="lbl">linter passes (R5)</text>
+</svg>
+</div>
+
+<!-- ============================================================ 5. MODULES -->
+<h2>5. Modules and files (planned)</h2>
+<table>
+<tr><th>File</th><th>Job</th></tr>
+<tr><td><code>app/main.py</code></td><td>FastAPI app, routes, startup</td></tr>
+<tr><td><code>app/config.py</code></td><td>Reads <code>.env</code>; refuses to start with a live key (<code>sk_live</code>)</td></tr>
+<tr><td><code>app/db.py</code></td><td>SQLite schema, FTS5 index, helpers</td></tr>
+<tr><td><code>app/deals.py</code></td><td>Deal versions, canonical JSON, SHA-256, accept and lock</td></tr>
+<tr><td><code>app/contract_reader.py</code></td><td>PDF to deal record (Claude, structured output) and the brief linter</td></tr>
+<tr><td><code>app/media.py</code></td><td>ffmpeg frames and audio; faster-whisper transcript</td></tr>
+<tr><td><code>app/rules_code.py</code></td><td>Plain-code rules: disclosure words per country, codes, links, length</td></tr>
+<tr><td><code>app/rules_ai.py</code></td><td>Claude calls for SKU, seconds visible, claims; JSON schema</td></tr>
+<tr><td><code>app/lanes.py</code></td><td>Evidence check and lane routing</td></tr>
+<tr><td><code>app/recall.py</code></td><td>Claim Recall search and confirm</td></tr>
+<tr><td><code>app/billing.py</code></td><td>Metronome events, live spend, close month; Stripe customer and Checkout</td></tr>
+<tr><td><code>app/webhooks.py</code></td><td>Stripe and Metronome webhooks: signature check, de-duplication</td></tr>
+<tr><td><code>app/templates/</code></td><td>Brand console, creator page, results, billing panel</td></tr>
+<tr><td><code>scripts/setup_billing.py</code></td><td>Creates the Metronome metric, product, rate card, customers, contracts (run once)</td></tr>
+<tr><td><code>scripts/seed_demo.py</code></td><td>Red Camel, three creators, three checked videos</td></tr>
+<tr><td><code>.env.example</code></td><td>Names of the keys, no values</td></tr>
+</table>
+
+<h2>6. Environment variables (values only in your <code>.env</code>)</h2>
+<table>
+<tr><th>Name</th><th>From</th></tr>
+<tr><td><code>STRIPE_SECRET_KEY</code></td><td>Stripe sandbox, API keys (starts <code>sk_test_</code> or <code>rk_test_</code>)</td></tr>
+<tr><td><code>STRIPE_PUBLISHABLE_KEY</code></td><td>Same page (<code>pk_test_</code>)</td></tr>
+<tr><td><code>STRIPE_WEBHOOK_SECRET</code></td><td>Printed by <code>stripe listen</code> (<code>whsec_</code>)</td></tr>
+<tr><td><code>METRONOME_API_TOKEN</code></td><td>Metronome sandbox, Developer, API tokens</td></tr>
+<tr><td><code>METRONOME_WEBHOOK_SECRET</code></td><td>Metronome webhook settings (if alerts are used)</td></tr>
+<tr><td><code>ANTHROPIC_API_KEY</code></td><td>Claude Console, or skip if you use <code>ant auth login</code></td></tr>
+</table>
+</main>
+</body>
+</html>

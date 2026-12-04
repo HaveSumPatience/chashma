@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}SKUs{% endblock %}
+{% block content %}
+<h1>Products (SKUs)</h1>
+<p class="sub">The AI uses the description to recognise the product in a video, so describe the packaging.</p>
+<div class="card">
+<table>
+  <tr><th>Code</th><th>Name</th><th>What it looks like</th></tr>
+  {% for s in skus %}
+  <tr><td><strong>{{ s.code }}</strong></td><td>{{ s.name }}</td><td class="small">{{ s.description }}</td></tr>
+  {% else %}
+  <tr><td colspan="3" class="muted">No SKUs yet.</td></tr>
+  {% endfor %}
+</table>
+</div>
+<div class="card">
+<h2 style="margin-top:0">Add a SKU</h2>
+<form class="stack" method="post" action="/skus">
+  <div class="row">
+    <div><label>Code</label><input type="text" name="code" placeholder="RC-ZERO-330" required></div>
+    <div><label>Name</label><input type="text" name="name" placeholder="Red Camel Zero 330 ml can" required></div>
+  </div>
+  <label>What it looks like</label>
+  <input type="text" name="description" placeholder="Red can, white camel logo, 'ZERO' in black on the side">
+  <p><button>Add SKU</button></p>
+</form>
+</div>
+{% endblock %}

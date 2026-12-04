@@ -1,0 +1,13 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# local data: database, uploaded videos, extracted frames
+data/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/

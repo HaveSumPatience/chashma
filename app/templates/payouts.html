@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Payouts{% endblock %}
+{% block content %}
+<h1>Creator payouts</h1>
+<p class="sub">What each creator has earned: approved videos (up to the number in their contract) times their fee per video.</p>
+<div class="card">
+<table>
+  <tr><th>Creator</th><th>Contract</th><th>SKU</th><th>Approved</th><th>Fee per video</th><th>Owed</th></tr>
+  {% for r in rows %}
+  <tr><td>{{ r.c.creator }} <span class="muted small">{{ r.c.country }}</span></td>
+      <td><a href="/contracts/{{ r.c.id }}">{{ r.c.title }}</a></td><td>{{ r.c.sku_code }}</td>
+      <td>{{ r.progress.approved }} of {{ r.progress.required }}</td><td>{{ r.fee|inr }}</td><td><strong>{{ r.owed|inr }}</strong></td></tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">No locked contracts yet.</td></tr>
+  {% endfor %}
+  <tr><td colspan="5"><strong>Total</strong></td><td><strong>{{ total|inr }}</strong></td></tr>
+</table>
+</div>
+{% endblock %}

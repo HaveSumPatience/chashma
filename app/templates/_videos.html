@@ -1,0 +1,22 @@
+<div class="card">
+<table>
+  <tr><th>Video</th><th>Contract</th><th>Length</th><th>AI check</th><th>Your decision</th></tr>
+  {% for x in videos %}
+  <tr>
+    <td><a href="/videos/{{ x.v.id }}">{{ x.v.filename }}</a></td>
+    <td class="small">{{ x.v.contract }}</td>
+    <td>{{ x.v.duration_s|t }}</td>
+    <td>
+      {% if x.summary %}
+        <span class="pill met">{{ x.summary.met }} met</span>
+        <span class="pill not_met">{{ x.summary.not_met }} not met</span>
+        <span class="pill unsure">{{ x.summary.unsure }} unsure</span>
+      {% else %}<span class="pill {{ x.v.status }}">{{ x.v.status.replace('_', ' ') }}</span>{% endif %}
+    </td>
+    <td>{% if x.decision %}<span class="pill {{ x.decision.decision }}">{{ x.decision.decision }}</span>{% else %}<span class="muted small">waiting</span>{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">No videos yet.</td></tr>
+  {% endfor %}
+</table>
+</div>

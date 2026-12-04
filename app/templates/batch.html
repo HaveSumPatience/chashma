@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Before checking{% endblock %}
+{% block content %}
+<h1>Before we check: cost</h1>
+<p class="sub">{{ p.rows|length }} video{{ '' if p.rows|length == 1 else 's' }} for <a href="/contracts/{{ p.c.id }}">{{ p.c.title }}</a>.
+Nothing has been checked or charged yet.</p>
+
+{% if p.b.status != 'awaiting_ok' %}
+  <div class="alert ok">This batch was already {{ p.b.status }}.</div>
+{% else %}
+<div class="alert {{ p.level }}">
+  {% if p.level == 'ok' %}
+    {{ p.total_seconds|t }} of video, billed as {{ p.total_minutes }} min = <strong>{{ p.total|inr }}</strong>.
+    You will have used {{ p.after|inr }} of your {{ p.budget|inr }} monthly budget.
+  {% elif p.level == 'near' %}
+    Close to your budget: these {{ p.total_minutes }} min cost <strong>{{ p.total|inr }}</strong> and take you to
+    {{ p.after|inr }} of {{ p.budget|inr }} this month.
+  {% else %}
+    Over budget: these {{ p.total_minutes }} min cost <strong>{{ p.total|inr }}</strong>. You have {{ p.remaining|inr }} left of {{ p.budget|inr }}.
+    Checking all of them takes you to {{ p.after|inr }}. The first {{ p.fit_count }} fit within budget ({{ p.fit_cost|inr }}).
+  {% endif %}
+</div>
+
+<form method="post" action="/batches/{{ p.b.id }}/confirm">
+<div class="card">
+<table>
+  <tr><th>Video</th><th>Length</th><th>Billed</th><th>Cost</th><th>Post link (optional)</th><th>Caption (optional)</th></tr>
+  {% for r in p.rows %}
+  <tr>
+    <td>{{ r.v.filename }}{% if not r.fits %}<div><span class="pill over">over budget</span></div>{% endif %}</td>
+    <td>{{ r.v.duration_s|t }}</td>
+    <td>{% if r.reused %}<span class="pill ok">already checked</span>{% else %}{{ r.minutes }} min{% endif %}</td>
+    <td>{{ r.cost|inr }}</td>
+    <td><input type="url" name="link_{{ r.v.id }}" placeholder="https://youtube.com/shorts/..."></td>
+    <td><input type="text" name="caption_{{ r.v.id }}" placeholder="Post caption"></td>
+  </tr>
+  {% endfor %}
+</table>
+<p class="small muted">Price: {{ price|inr }} per started minute of video. The same file checked again under the same contract is free.</p>
+</div>
+<div class="row" style="justify-content:flex-start">
+  {% if p.level == 'over' and p.fit_count %}
+    <div style="flex:0"><button name="action" value="within">Check the {{ p.fit_count }} that fit</button></div>
+    <div style="flex:0"><button class="ghost" name="action" value="all">Check all anyway</button></div>
+  {% elif p.level == 'over' %}
+    <div style="flex:0"><button class="ghost" name="action" value="all">Check all anyway</button></div>
+  {% else %}
+    <div style="flex:0"><button name="action" value="all">Check {{ 'all' if p.rows|length > 1 else 'it' }}</button></div>
+  {% endif %}
+  <div style="flex:0"><button class="ghost" name="action" value="cancel">Cancel</button></div>
+</div>
+</form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,145 @@
+"""SQLite storage. One short-lived connection per call keeps the worker thread safe."""
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+
+from .config import DB_PATH, DEFAULT_MONTHLY_BUDGET_INR
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS skus (
+    id INTEGER PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS creators (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    handle TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT '',
+    country TEXT NOT NULL DEFAULT '',
+    followers INTEGER,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS contracts (
+    id INTEGER PRIMARY KEY,
+    creator_id INTEGER NOT NULL REFERENCES creators(id),
+    sku_id INTEGER NOT NULL REFERENCES skus(id),
+    title TEXT NOT NULL,
+    raw_text TEXT NOT NULL,
+    terms_json TEXT,
+    status TEXT NOT NULL DEFAULT 'draft',      -- draft | locked
+    content_hash TEXT,
+    created_at TEXT NOT NULL,
+    locked_at TEXT
+);
+CREATE TABLE IF NOT EXISTS batches (
+    id INTEGER PRIMARY KEY,
+    contract_id INTEGER NOT NULL REFERENCES contracts(id),
+    status TEXT NOT NULL DEFAULT 'awaiting_ok', -- awaiting_ok | confirmed | cancelled
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS videos (
+    id INTEGER PRIMARY KEY,
+    contract_id INTEGER NOT NULL REFERENCES contracts(id),
+    batch_id INTEGER REFERENCES batches(id),
+    filename TEXT NOT NULL,
+    stored_path TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    link TEXT NOT NULL DEFAULT '',
+    caption TEXT NOT NULL DEFAULT '',
+    duration_s REAL NOT NULL,
+    status TEXT NOT NULL,   -- awaiting_ok | queued | checking | checked | failed | skipped
+    error TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY,
+    video_id INTEGER NOT NULL REFERENCES videos(id),
+    cache_key TEXT NOT NULL,      -- video sha256 + contract hash
+    model TEXT NOT NULL,
+    results_json TEXT NOT NULL,
+    frames_json TEXT NOT NULL,
+    reused INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS decisions (
+    id INTEGER PRIMARY KEY,
+    video_id INTEGER NOT NULL REFERENCES videos(id),
+    decision TEXT NOT NULL,       -- approved | rejected
+    overrides_json TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    decided_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS usage (
+    id INTEGER PRIMARY KEY,
+    video_id INTEGER NOT NULL UNIQUE REFERENCES videos(id),
+    minutes INTEGER NOT NULL,
+    amount_inr INTEGER NOT NULL,
+    stripe_status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"""
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+@contextmanager
+def connect():
+    conn = sqlite3.connect(DB_PATH, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def init():
+    with connect() as c:
+        c.execute("PRAGMA journal_mode = WAL")
+        c.executescript(SCHEMA)
+        c.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES ('monthly_budget_inr', ?)",
+            (str(DEFAULT_MONTHLY_BUDGET_INR),),
+        )
+
+
+def q(sql: str, args=()) -> list[sqlite3.Row]:
+    with connect() as c:
+        return c.execute(sql, args).fetchall()
+
+
+def one(sql: str, args=()):
+    with connect() as c:
+        return c.execute(sql, args).fetchone()
+
+
+def run(sql: str, args=()) -> int:
+    with connect() as c:
+        cur = c.execute(sql, args)
+        return cur.lastrowid
+
+
+def setting(key: str, default: str = "") -> str:
+    row = one("SELECT value FROM settings WHERE key = ?", (key,))
+    return row["value"] if row else default
+
+
+def set_setting(key: str, value: str):
+    run("INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+
+
+def month_spend_inr() -> int:
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    row = one("SELECT COALESCE(SUM(amount_inr), 0) AS s FROM usage WHERE substr(created_at, 1, 7) = ?", (month,))
+    return int(row["s"])

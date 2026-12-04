@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ c.title }}{% endblock %}
+{% block head %}{% for x in videos if x.v.status in ('queued', 'checking') %}{% if loop.first %}<meta http-equiv="refresh" content="4">{% endif %}{% endfor %}{% endblock %}
+{% block content %}
+<p class="small"><a href="/creators/{{ c.creator_id }}">{{ c.creator }}</a></p>
+<h1>{{ c.title }} <span class="pill {{ c.status }}">{{ c.status }}</span></h1>
+<p class="sub">{{ c.sku_code }} · {{ c.sku_name }} · creator in {{ c.country or "?" }}</p>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+
+<div class="grid">
+  <div class="card stat"><div class="n">{{ progress.approved }} / {{ terms.videos_required }}</div><div class="l">videos approved</div></div>
+  <div class="card stat"><div class="n">{{ terms.fee_per_video_inr|inr if terms.fee_per_video_inr else "?" }}</div><div class="l">fee per approved video</div></div>
+  <div class="card stat"><div class="n">{{ terms.deadline or "none" }}</div><div class="l">deadline</div></div>
+</div>
+
+<div class="card">
+  <p>{{ terms.summary }}</p>
+  <table>
+    <tr><th>Condition</th><th>What it means</th><th>Kind</th><th>Checked by</th></tr>
+    {% for k in terms.conditions %}
+    <tr>
+      <td><strong>{{ k.id }}</strong></td>
+      <td>{{ k.description }}{% if k.min_seconds %} <span class="muted small">(at least {{ k.min_seconds|int }} s)</span>{% endif %}
+        {% if k.unverifiable_reason %}<div class="small muted">{{ k.unverifiable_reason }}</div>{% endif %}</td>
+      <td class="small">{{ k.kind.replace('_', ' ') }}</td>
+      <td><span class="pill {{ 'unsure' if k.checked_by == 'human' else 'checked' }}">{{ k.checked_by }}</span></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% if c.status == 'locked' %}
+    <p class="small muted">Locked {{ c.locked_at }}. Fingerprint (SHA-256): <span class="hash">{{ c.content_hash }}</span><br>
+    Every video under this contract is checked against exactly these conditions. To change them, create a new contract.</p>
+  {% endif %}
+</div>
+
+{% if c.status == 'draft' %}
+<div class="card">
+  <h2 style="margin-top:0">Check the conditions, then lock</h2>
+  <p class="small muted">Edit the JSON if the AI missed or misread something. After locking, nobody can change it.</p>
+  <details><summary>Edit conditions (JSON)</summary>
+  <form method="post" action="/contracts/{{ c.id }}/terms">
+    <textarea class="code" name="terms_json">{{ c.terms_json }}</textarea>
+    <p><button class="ghost">Save changes</button></p>
+  </form>
+  </details>
+  <form method="post" action="/contracts/{{ c.id }}/lock"><p><button>Lock contract</button></p></form>
+</div>
+{% else %}
+<div class="card">
+  <h2 style="margin-top:0">Upload videos</h2>
+  <p class="small muted">You will see the length and the cost before anything is checked.</p>
+  <form method="post" action="/contracts/{{ c.id }}/upload" enctype="multipart/form-data" class="row">
+    <input type="file" name="files" accept="video/*" multiple required>
+    <div style="flex:0"><button>Upload</button></div>
+  </form>
+</div>
+{% endif %}
+
+<h2>Videos</h2>
+{% include "_videos.html" %}
+
+<details class="card"><summary>Original contract text</summary><pre style="white-space:pre-wrap">{{ c.raw_text }}</pre></details>
+{% endblock %}
