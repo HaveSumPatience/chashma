@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Billing{% endblock %}
 {% block content %}
 <h1>Billing</h1>
@@ -15,26 +15,26 @@
   <h2 style="margin-top:0">Start your plan</h2>
   <p>No monthly fee. Save a card once; each month you pay only for the minutes of video checked, in one charge. A monthly budget warns you before checks go over it.</p>
   <form class="stack" method="post" action="/billing/start">
-    <label>Brand name</label><input type="text" name="brand_name" value="{{ acct.brand_name or 'Red Camel' }}" required>
-    <label>Billing email</label><input type="text" name="email" value="{{ acct.email or '' }}" placeholder="finance@redcamel.example" required>
+    <label>Brand name</label><input type="text" name="brand_name" value="{{ acct.brand_name or 'Schweppes' }}" required>
+    <label>Billing email</label><input type="text" name="email" value="{{ acct.email or '' }}" placeholder="finance@brand.example" required>
     <p><button>Save a card with Stripe</button> <span class="muted small">Opens Stripe's secure page. Nothing is charged today.</span></p>
   </form>
 </div>
 {% else %}
 {% if info.awaiting %}
 <div class="alert near">
-  This month's bill of <strong>₹{{ "{:,.2f}".format(info.awaiting.total) }}</strong> is ready and needs your approval (your bank asks once per charge).
+  This month's bill of <strong>â‚¹{{ "{:,.2f}".format(info.awaiting.total) }}</strong> is ready and needs your approval (your bank asks once per charge).
   <a class="btn" style="margin-left:8px" href="{{ info.awaiting.url }}" target="_blank" rel="noopener">Approve and pay</a>
 </div>
 {% endif %}
 <div class="grid">
   <div class="card stat"><div class="n">{{ minutes_month }} min</div><div class="l">checked this month</div></div>
   <div class="card stat">
-    <div class="n">{% if info.upcoming %}₹{{ "{:,.2f}".format(info.upcoming.total) }}{% else %}…{% endif %}</div>
+    <div class="n">{% if info.upcoming %}â‚¹{{ "{:,.2f}".format(info.upcoming.total) }}{% else %}â€¦{% endif %}</div>
     <div class="l">this month's bill so far, as counted by Stripe</div>
   </div>
   <div class="card stat"><div class="n">{{ spent|inr }} <span class="muted small">of {{ budget|inr }}</span></div><div class="l">monthly budget (<a href="/settings">change</a>)</div></div>
-  <div class="card stat"><div class="n" style="font-size:18px">{{ info.card or "…" }}</div><div class="l">saved card</div></div>
+  <div class="card stat"><div class="n" style="font-size:18px">{{ info.card or "â€¦" }}</div><div class="l">saved card</div></div>
 </div>
 {% if info.error %}<div class="alert near">Stripe: {{ info.error }}</div>{% endif %}
 
@@ -58,7 +58,7 @@
 <table>
   <tr><th>Bill</th><th>Date</th><th>Amount</th><th>Status</th><th></th></tr>
   {% for i in info.invoices %}
-  <tr><td>{{ i.number }}</td><td>{{ i.date }}</td><td>₹{{ "{:,.2f}".format(i.total) }}</td>
+  <tr><td>{{ i.number }}</td><td>{{ i.date }}</td><td>â‚¹{{ "{:,.2f}".format(i.total) }}</td>
       <td><span class="pill {{ 'ok' if i.status == 'paid' else 'near' }}">{{ 'waiting for approval' if i.status == 'open' else i.status }}</span></td>
       <td>{% if i.url %}<a href="{{ i.url }}" target="_blank" rel="noopener">{{ 'approve and pay' if i.status == 'open' else 'view' }}</a>{% endif %}</td></tr>
   {% else %}
