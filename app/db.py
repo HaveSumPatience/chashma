@@ -91,6 +91,20 @@ CREATE TABLE IF NOT EXISTS payout_links (
     paid_ref TEXT NOT NULL DEFAULT '',
     paid_at TEXT
 );
+CREATE TABLE IF NOT EXISTS creator_invoices (
+    id INTEGER PRIMARY KEY,
+    contract_id INTEGER NOT NULL REFERENCES contracts(id),
+    stripe_invoice_id TEXT NOT NULL UNIQUE,
+    number TEXT,
+    total_inr INTEGER NOT NULL,
+    video_ids_json TEXT NOT NULL,   -- the approved videos this invoice covers (never invoiced twice)
+    hosted_url TEXT,
+    pdf_url TEXT,
+    status TEXT NOT NULL DEFAULT 'open',  -- open | paid
+    paid_ref TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    paid_at TEXT
+);
 CREATE TABLE IF NOT EXISTS topups (
     session_id TEXT PRIMARY KEY,  -- Stripe Checkout session: each credit purchase is granted once
     amount_inr INTEGER NOT NULL,
@@ -143,6 +157,7 @@ def init():
             "INSERT OR IGNORE INTO settings(key, value) VALUES ('monthly_budget_inr', ?)",
             (str(DEFAULT_MONTHLY_BUDGET_INR),),
         )
+        c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES ('alert_after_videos', '4')")
 
 
 def q(sql: str, args=()) -> list[sqlite3.Row]:
@@ -174,6 +189,11 @@ def month_seconds() -> int:
     month = datetime.now(timezone.utc).strftime("%Y-%m")
     row = one("SELECT COALESCE(SUM(seconds), 0) AS s FROM usage WHERE substr(created_at, 1, 7) = ?", (month,))
     return int(row["s"])
+
+
+def month_videos() -> int:
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    return int(one("SELECT COUNT(*) AS n FROM usage WHERE substr(created_at, 1, 7) = ?", (month,))["n"])
 
 
 def month_spend_inr() -> float:

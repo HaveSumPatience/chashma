@@ -7,7 +7,10 @@ This follows Stripe's micro-transactions pattern ("let small purchases add up an
 - one meter event per checked video (a stored unique identifier, so retries never double count)
 - credits: the brand can buy credit packs in Checkout; each becomes a Stripe Billing credit grant
   that pays the monthly bill before the card is charged
-- alerts: Stripe usage alerts at 80% and 100% of the monthly budget (billing.alert.triggered webhooks)
+- alerts: a second meter counts videos checked; a Stripe usage alert fires after N videos a month
+  (default 4; billing.alert.triggered webhook)
+- creator fees: a Stripe invoice to the brand's finance team for each creator's approved videos
+  (sandbox demo; at launch the fee goes straight to the creator through Stripe Connect)
 - at period end Stripe totals the seconds into one invoice, applies credits, and charges the card
 - webhooks verified with the signing secret and stored once per event id
 
@@ -30,6 +33,7 @@ stripe.api_key = STRIPE_SECRET_KEY
 METER_EVENT = "chashma_video_seconds"
 PRICE_LOOKUP = f"chashma_seconds_inr_{PRICE_PER_MINUTE_INR}_per_min"
 CREDIT_PACKS = [500, 1000, 2000]
+COUNT_EVENT = "chashma_video_checks"
 _catalog: dict = {}
 
 
@@ -65,7 +69,14 @@ def catalog() -> dict:
             lookup_key=PRICE_LOOKUP,
             nickname=f"INR {PRICE_PER_MINUTE_INR} per minute, measured in seconds",
         )
-    _catalog.update(meter_id=meter.id, price_id=price.id)
+    counter = next((m for m in stripe.billing.Meter.list(status="active", limit=100).auto_paging_iter()
+                    if m.event_name == COUNT_EVENT), None)
+    if counter is None:
+        counter = stripe.billing.Meter.create(
+            display_name="Videos checked", event_name=COUNT_EVENT, default_aggregation={"formula": "count"},
+            customer_mapping={"type": "by_id", "event_payload_key": "stripe_customer_id"},
+        )
+    _catalog.update(meter_id=meter.id, price_id=price.id, count_meter_id=counter.id)
     return _catalog
 
 
@@ -192,13 +203,12 @@ def credit_balance_inr() -> float | None:
 
 
 def sync_alert():
-    """Stripe usage alerts at 80% and 100% of the monthly budget (in seconds). Recreated when the budget changes."""
+    """One Stripe usage alert after N videos checked this month (count meter). Recreated when N changes."""
     cus = db.setting("stripe_customer_id")
     if not cus or not active():
         return
-    budget = int(db.setting("monthly_budget_inr", "0"))
-    full = max(1, budget * 60 // PRICE_PER_MINUTE_INR)  # seconds of video the budget buys (₹4 = 12 s)
-    key = f"{METER_EVENT}:{full}"
+    n = max(1, int(db.setting("alert_after_videos", "4") or 4))
+    key = f"{COUNT_EVENT}:{n}"
     if db.setting("stripe_alert_key") == key:
         return
     for old in filter(None, db.setting("stripe_alert_ids").split(",")):
@@ -206,20 +216,17 @@ def sync_alert():
             stripe.billing.Alert.archive(old)
         except stripe.StripeError as e:
             log.warning("could not archive old alert: %s", e)
-    ids = []
-    for share, label in ((0.8, "80% of"), (1.0, "")):
-        try:
-            alert = stripe.billing.Alert.create(
-                alert_type="usage_threshold",
-                title=f"Chashma: {label + ' ' if label else ''}monthly budget reached".replace("  ", " "),
-                usage_threshold={"gte": int(full * share), "meter": catalog()["meter_id"], "recurrence": "one_time",
-                                 "filters": [{"type": "customer", "customer": cus}]},
-            )
-            ids.append(alert.id)
-        except stripe.StripeError as e:
-            log.warning("could not create usage alert: %s", e)
-    db.set_setting("stripe_alert_ids", ",".join(ids))
-    db.set_setting("stripe_alert_key", key)
+    try:
+        alert = stripe.billing.Alert.create(
+            alert_type="usage_threshold",
+            title=f"Chashma: {n} videos checked",
+            usage_threshold={"gte": n, "meter": catalog()["count_meter_id"], "recurrence": "one_time",
+                             "filters": [{"type": "customer", "customer": cus}]},
+        )
+        db.set_setting("stripe_alert_ids", alert.id)
+        db.set_setting("stripe_alert_key", key)
+    except stripe.StripeError as e:
+        log.warning("could not create usage alert: %s", e)
 
 
 # ---------------- usage: one meter event per checked video ----------------
@@ -243,6 +250,11 @@ def report_usage(video_id: int):
             timestamp=int(time.time()),
         )
         db.run("UPDATE usage SET stripe_status = 'sent' WHERE video_id = ?", (video_id,))
+        try:  # second meter: counts videos, drives the "N videos" alert
+            stripe.billing.MeterEvent.create(event_name=COUNT_EVENT, payload={"stripe_customer_id": cus},
+                                             identifier=f"{ident}-count", timestamp=int(time.time()))
+        except stripe.StripeError as e:
+            log.warning("count event failed for video %s: %s", video_id, e)
     except stripe.StripeError as e:
         log.warning("meter event failed for video %s: %s", video_id, e)
         db.run("UPDATE usage SET stripe_status = 'error' WHERE video_id = ?", (video_id,))
@@ -297,6 +309,51 @@ def close_month():
             stripe.Invoice.finalize_invoice(inv_id)
 
 
+# ---------------- creator fees: Stripe invoice to the brand's finance team ----------------
+
+def finance_customer() -> str:
+    """The brand's finance or accounts team, as its own Stripe customer (receives creator-fee invoices)."""
+    name = db.setting("finance_name") or f"{db.setting('brand_name') or 'Brand'} Finance"
+    email = db.setting("finance_email") or "finance@brand.example"
+    fid = db.setting("stripe_finance_customer_id")
+    if fid:
+        stripe.Customer.modify(fid, name=name, email=email)
+        return fid
+    fid = stripe.Customer.create(name=name, email=email, metadata={"app": "chashma", "role": "finance"}).id
+    db.set_setting("stripe_finance_customer_id", fid)
+    return fid
+
+
+def send_creator_invoice(contract: dict, creator: dict, sku_code: str, videos: list[dict], fee_inr: int,
+                         po_number: str = "") -> dict:
+    """One Stripe invoice to finance: a line per approved video, due in 30 days, finalised so it has a
+    hosted page and PDF. Finance pays it on Stripe's page or by bank transfer (then marked paid)."""
+    fid = finance_customer()
+    fields = [{"name": "Creator", "value": f"{creator['name']} {creator['handle']} ({creator['country']})"[:140]},
+              {"name": "Contract", "value": contract["title"][:140]}]
+    if po_number:
+        fields.append({"name": "PO number", "value": po_number[:140]})
+    inv = stripe.Invoice.create(
+        customer=fid, collection_method="send_invoice", days_until_due=30, currency="inr",
+        pending_invoice_items_behavior="exclude",
+        description=f"Creator fee: {len(videos)} approved sponsored video(s) for {contract['title']}",
+        custom_fields=fields,
+        footer="Sandbox demo. At launch this fee is paid straight to the creator through Stripe Connect; Chashma never holds creator money.",
+        metadata={"app": "chashma", "kind": "creator_fee", "contract_id": str(contract["id"]), "creator": creator["name"]},
+    )
+    for v in videos:
+        stripe.InvoiceItem.create(customer=fid, invoice=inv.id, amount=fee_inr * 100, currency="inr",
+                                  description=f"Approved video: {v['filename']} ({sku_code})")
+    inv = stripe.Invoice.finalize_invoice(inv.id)
+    return {"id": inv.id, "number": inv.number, "total": inv.total // 100,
+            "hosted_url": inv.hosted_invoice_url, "pdf_url": inv.invoice_pdf}
+
+
+def mark_creator_invoice_paid(stripe_invoice_id: str):
+    """Finance paid by bank transfer: record it on the Stripe invoice (fires invoice.paid)."""
+    stripe.Invoice.pay(stripe_invoice_id, paid_out_of_band=True)
+
+
 def portal_url(base_url: str) -> str | None:
     try:
         s = stripe.billing_portal.Session.create(customer=db.setting("stripe_customer_id"), return_url=f"{base_url}billing")
@@ -310,7 +367,7 @@ def portal_url(base_url: str) -> str | None:
 
 FRIENDLY = {
     "checkout.session.completed": "Checkout completed",
-    "invoice.paid": "Monthly bill paid",
+    "invoice.paid": "Invoice paid",
     "invoice.payment_action_required": "Monthly bill ready: waiting for your approval",
     "invoice.payment_failed": "Payment failed",
     "billing.alert.triggered": "Monthly budget reached (Stripe usage alert)",
@@ -335,6 +392,10 @@ def handle_webhook(payload: bytes, sig: str) -> tuple[int, str]:
         finish_checkout(obj["id"])
         md = obj.get("metadata") or {}
         note = f"Top-up: ₹{int(md['amount_inr']):,} added as credit" if md.get("kind") == "credits" else "Card saved, plan started"
+    elif event.type == "invoice.paid" and (obj.get("metadata") or {}).get("kind") == "creator_fee":
+        db.run("UPDATE creator_invoices SET status = 'paid', paid_at = COALESCE(paid_at, ?) WHERE stripe_invoice_id = ?",
+               (db.now(), obj["id"]))
+        note = f"Creator fee for {(obj.get('metadata') or {}).get('creator', 'a creator')}: ₹{obj.get('total', 0) / 100:,.0f} (invoice {obj.get('number') or ''})"
     elif event.type == "invoice.paid":
         if obj.get("subtotal", 0) == 0:
             return 200, "empty invoice ignored"

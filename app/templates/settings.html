@@ -1,14 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Budget{% endblock %}
+{% block title %}Settings{% endblock %}
 {% block content %}
-<h1>Checking budget</h1>
-<p class="sub">Before any batch is checked, Chashma adds up the video minutes and warns you if it would pass this budget.</p>
-<div class="card">
-  <p>Price: <strong>{{ price|inr }}</strong> per minute of video, measured by the second. This month so far: <strong>{{ spent|inr }}</strong>.
-  You get an alert at 80% and at 100% of the budget.</p>
-  <form method="post" action="/settings" class="row" style="max-width:480px">
-    <div><input type="number" name="monthly_budget_inr" value="{{ budget }}" min="1" step="1"></div>
-    <div style="flex:0"><button>Save budget</button></div>
-  </form>
+<h1>Settings</h1>
+{% if saved %}<div class="alert ok">Saved.</div>{% endif %}
+<form method="post" action="/settings" class="stack">
+<div class="card" style="max-width:640px">
+  <h2 style="margin-top:0">Budget and alerts</h2>
+  <p class="small muted">Price: {{ price|inr }} per minute of video, measured by the second. This month so far: {{ spent|inr }} and {{ videos_month }} video(s).
+  Before any batch is checked, Chashma warns you if it would pass the budget.</p>
+  <label>Monthly budget (₹)</label>
+  <input type="number" name="monthly_budget_inr" value="{{ budget }}" min="1" step="1">
+  <label>Alert me after this many videos in a month</label>
+  <input type="number" name="alert_after_videos" value="{{ alert_videos }}" min="1" step="1">
+  <p class="small muted">Stripe counts every video checked and sends an alert when this number is reached; it also shows here as a banner.</p>
 </div>
+<div class="card" style="max-width:640px">
+  <h2 style="margin-top:0">Finance team</h2>
+  <p class="small muted">Creator invoices are sent to this person through Stripe.</p>
+  <label>Name</label>
+  <input type="text" name="finance_name" value="{{ finance_name }}" placeholder="Accounts payable, Schweppes UK">
+  <label>Email</label>
+  <input type="text" name="finance_email" value="{{ finance_email }}" placeholder="accounts@brand.example">
+</div>
+<p><button>Save settings</button></p>
+</form>
 {% endblock %}

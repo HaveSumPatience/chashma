@@ -3,20 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Your payout · {{ brand }}</title>
+<title>Your earnings · {{ brand }}</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header><div class="bar"><span class="brand">Chashma</span><span class="muted small" style="color:#ccc">Payout statement for {{ c.creator }}</span></div></header>
+<header><div class="bar"><span class="brand">Chashma</span><span class="small" style="color:#ccc">Earnings for {{ c.creator }}</span></div></header>
 <main style="max-width:760px">
 <h1>Hi {{ c.creator }}</h1>
 <p class="sub">{{ brand }} · {{ c.title }} · {{ c.sku_name }}</p>
 <div class="grid">
-  <div class="card stat"><div class="n">{{ owed|inr }}</div><div class="l">earned ({{ fee|inr }} per approved video)</div></div>
-  <div class="card stat"><div class="n">{{ link.paid_inr|inr }}</div><div class="l">paid to you{% if link.paid_at %} on {{ link.paid_at[:10] }}{% endif %}</div></div>
-  <div class="card stat"><div class="n">{{ due|inr }}</div><div class="l">still to be paid</div></div>
+  <div class="card stat"><div class="n">{{ st.earned|inr }}</div><div class="l">earned ({{ st.fee|inr }} per approved video)</div></div>
+  <div class="card stat"><div class="n">{{ st.invoiced|inr }}</div><div class="l">sent to {{ brand }} finance</div></div>
+  <div class="card stat"><div class="n">{{ st.paid|inr }}</div><div class="l">paid</div></div>
 </div>
-{% if link.paid_ref %}<p class="small muted">Payment reference: {{ link.paid_ref }}</p>{% endif %}
 <h2>Your videos</h2>
 <div class="card">
 <table>
@@ -28,7 +27,18 @@
   {% endfor %}
 </table>
 </div>
-<p class="small muted">The contract asks for {{ terms.videos_required }} video(s){% if terms.deadline %} by {{ terms.deadline }}{% endif %}. Questions? Contact {{ brand }}.</p>
+{% if st.invoices %}
+<h2>Payments</h2>
+<div class="card">
+<table>
+  <tr><th>Invoice</th><th>Amount</th><th>Status</th></tr>
+  {% for i in st.invoices %}
+  <tr><td>{{ i.number }}</td><td>{{ i.total_inr|inr }}</td><td>{% if i.status == 'paid' %}<span class="pill ok">paid{% if i.paid_at %} {{ i.paid_at[:10] }}{% endif %}</span>{% else %}<span class="pill near">with finance</span>{% endif %}</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endif %}
+<p class="small muted">The contract asks for {{ st.terms.videos_required }} video(s){% if st.terms.deadline %} by {{ st.terms.deadline }}{% endif %}. Questions? Contact {{ brand }}.</p>
 </main>
 </body>
 </html>

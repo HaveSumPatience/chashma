@@ -2,32 +2,61 @@
 {% block title %}Payouts{% endblock %}
 {% block content %}
 <h1>Creator payouts</h1>
-<p class="sub">What each creator has earned: approved videos (up to the number in their contract) times their fee. Send each creator their payout link; mark it paid when you have paid them.</p>
+<p class="sub">Each creator earns their fee for every approved video (up to the number in their contract). Send your finance team one Stripe invoice per creator; they pay it on Stripe's page or by bank transfer.</p>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+{% if sent %}<div class="alert ok">Invoice {{ sent }} created in Stripe for your finance team.</div>{% endif %}
+{% if not finance %}<div class="alert near">Add your finance team's name and email on the <a href="/settings">Settings</a> page, so invoices go to the right person.</div>{% endif %}
+
+{% for r in rows %}
 <div class="card">
-<table>
-  <tr><th>Creator</th><th>Contract</th><th>Approved</th><th>Earned</th><th>Still to pay</th><th>Payout link</th><th>Record a payment</th></tr>
-  {% for r in rows %}
-  <tr>
-    <td>{{ r.c.creator }} <span class="muted small">{{ r.c.country }}</span></td>
-    <td><a href="/contracts/{{ r.c.id }}">{{ r.c.title }}</a><div class="small muted">{{ r.c.sku_code }} · {{ r.fee|inr }} per video</div></td>
-    <td>{{ r.progress.approved }} of {{ r.progress.required }}</td>
-    <td>{{ r.owed|inr }}</td>
-    <td>{% if r.due %}<strong>{{ r.due|inr }}</strong>{% elif r.owed %}<span class="pill ok">paid</span>{% else %}<span class="muted">nothing yet</span>{% endif %}</td>
-    <td><a href="/p/{{ r.link.token }}" target="_blank" rel="noopener">open</a>
-      <button type="button" class="jump" onclick="navigator.clipboard.writeText('{{ base }}p/{{ r.link.token }}'); this.textContent='copied'">copy</button></td>
-    <td>{% if r.due %}
-      <form method="post" action="/payouts/{{ r.c.id }}/paid" class="row" style="gap:6px">
-        <input type="hidden" name="amount" value="{{ r.due }}">
-        <input type="text" name="reference" placeholder="Bank or UPI reference" style="min-width:140px">
-        <span style="flex:0"><button class="ghost">Mark {{ r.due|inr }} paid</button></span>
-      </form>
-      {% elif r.link.paid_at %}<span class="small muted">{{ r.link.paid_ref or "paid" }}, {{ r.link.paid_at[:10] }}</span>{% endif %}</td>
-  </tr>
-  {% else %}
-  <tr><td colspan="7" class="muted">No locked contracts yet.</td></tr>
-  {% endfor %}
-  <tr><td colspan="3"><strong>Total</strong></td><td><strong>{{ total|inr }}</strong></td><td><strong>{{ due|inr }}</strong></td><td colspan="2"></td></tr>
-</table>
+  <div class="row" style="align-items:flex-start">
+    <div>
+      <h2 style="margin:0">{{ r.c.creator }} <span class="muted small">{{ r.c.country }}</span></h2>
+      <div class="small muted"><a href="/contracts/{{ r.c.id }}">{{ r.c.title }}</a> · {{ r.c.sku_code }} · {{ r.fee|inr }} per approved video</div>
+    </div>
+    <div style="flex:0;white-space:nowrap" class="small"><a href="/p/{{ r.link.token }}" target="_blank" rel="noopener">Creator's view</a></div>
+  </div>
+  <div class="grid" style="margin-top:12px">
+    <div class="stat"><div class="n">{{ r.payable|length }} / {{ r.terms.videos_required }}</div><div class="l">videos approved</div></div>
+    <div class="stat"><div class="n">{{ r.earned|inr }}</div><div class="l">earned</div></div>
+    <div class="stat"><div class="n">{{ r.invoiced|inr }}</div><div class="l">invoiced to finance</div></div>
+    <div class="stat"><div class="n">{{ r.paid|inr }}</div><div class="l">paid</div></div>
+  </div>
+
+  {% if r.to_invoice %}
+  <form method="post" action="/payouts/{{ r.c.id }}/invoice" class="row" style="margin-top:12px;justify-content:flex-start">
+    <span style="flex:0;white-space:nowrap">{{ r.to_invoice|length }} approved video(s) not invoiced yet: <strong>{{ (r.to_invoice|length * r.fee)|inr }}</strong></span>
+    <input type="text" name="po_number" placeholder="PO number (optional)" style="max-width:200px">
+    <span style="flex:0"><button {% if not enabled %}disabled{% endif %}>Send invoice to finance</button></span>
+  </form>
+  {% endif %}
+
+  {% if r.invoices %}
+  <table style="margin-top:12px">
+    <tr><th>Invoice</th><th>Videos</th><th>Amount</th><th>Status</th><th></th><th></th></tr>
+    {% for i in r.invoices %}
+    <tr>
+      <td>{{ i.number }}</td>
+      <td>{{ i.n_videos }}</td>
+      <td>{{ i.total_inr|inr }}</td>
+      <td>{% if i.status == 'paid' %}<span class="pill ok">paid</span>{% if i.paid_ref %} <span class="small muted">{{ i.paid_ref }}</span>{% endif %}{% else %}<span class="pill near">waiting for finance</span>{% endif %}</td>
+      <td class="small">{% if i.hosted_url %}<a href="{{ i.hosted_url }}" target="_blank" rel="noopener">Stripe invoice</a>{% endif %}
+        {% if i.pdf_url %} · <a href="{{ i.pdf_url }}" target="_blank" rel="noopener">PDF</a>{% endif %}
+        {% if finance and i.status != 'paid' %} · <a href="mailto:{{ finance }}?subject=Creator%20invoice%20{{ i.number }}%20({{ r.c.creator|urlencode }})&body=Please%20pay%20creator%20invoice%20{{ i.number }}%20for%20{{ i.total_inr }}%20INR%3A%20{{ i.hosted_url|urlencode }}">email finance</a>{% endif %}</td>
+      <td>{% if i.status != 'paid' %}
+        <form method="post" action="/payouts/invoices/{{ i.id }}/paid" class="row" style="gap:6px">
+          <input type="text" name="reference" placeholder="Bank transfer reference" style="min-width:150px">
+          <span style="flex:0"><button class="ghost">Paid by bank transfer</button></span>
+        </form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
 </div>
-<p class="small muted">Why not pay creators through Chashma? Stripe does not let an Indian account collect money and pass it on to other people, and cross-border creator payouts need Stripe Connect, which is invite-only in India. At launch, payouts would go through Stripe Connect; until then the brand pays the creator directly and records it here.</p>
+{% else %}
+<div class="card muted">No locked contracts yet.</div>
+{% endfor %}
+
+{% if rows %}<p><strong>All creators:</strong> earned {{ totals.earned|inr }} · invoiced {{ totals.invoiced|inr }} · paid {{ totals.paid|inr }}</p>{% endif %}
+<p class="small muted">In this sandbox the invoice comes from Chashma's Stripe account. At launch each creator connects their own Stripe account (Stripe Connect), so finance's payment goes straight to the creator and Chashma never holds creator money. Stripe also collects the creator's bank and tax details then.</p>
 {% endblock %}

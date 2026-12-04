@@ -11,7 +11,7 @@ Built solo for **Make it Count** (Stripe x The Product Folks), Chennai, 5 Decemb
 3. They upload the creator's videos. **Before anything is checked**, Chashma adds up the minutes and shows the cost against the monthly budget. If it does not fit, it says so and offers to check only what fits.
 4. Chashma samples frames, and Claude checks each condition: met, not met, or "needs you", with the exact seconds and a 2 to 3 line explanation. Spoken words go to the manager (no audio yet).
 5. The manager clicks a time to jump the video there, overrides anything they disagree with, and approves or rejects. **The AI never makes the final call.**
-6. Approved videos count toward the contract and the creator payout statement.
+6. Approved videos count toward the contract. On the Payouts page the manager sends the brand's finance team one Stripe invoice per creator for their approved videos; finance pays it on Stripe's page or by bank transfer.
 
 ## How Stripe is used
 
@@ -19,11 +19,13 @@ Stripe's micro-transactions pattern: many small charges add up and the card is c
 
 | Need | Stripe feature |
 |---|---|
-| Charge per minute of video checked | **Billing Meter** (sum) + **metered recurring price** (INR 20 per minute), one **meter event** per checked video with a stored unique identifier |
+| Charge per minute of video checked | **Billing Meter** summing seconds + **metered recurring price** (INR 20 per minute; the month's total is divided by 60 and rounded up once), one **meter event** per checked video with a stored unique identifier |
+| Top up | **Checkout** (payment mode); each top-up becomes a **Billing credit grant** that pays the monthly bill before the card |
+| Creator fees | **Invoicing**: one invoice per creator to the brand's finance team (line per approved video, PO number, due in 30 days); "paid by bank transfer" marks it paid. Sandbox demo: at launch this goes through **Stripe Connect**, straight to the creator |
 | Save the brand's card once | **Checkout** in subscription mode (nothing charged that day) |
 | One charge a month | The subscription **invoice** totals every check and charges the saved card |
-| Keep the app in sync | **Webhooks** (`checkout.session.completed`, `invoice.paid`, `invoice.payment_action_required`, `invoice.payment_failed`, `billing.alert.triggered`), signature verified, each event handled once |
-| Spending guard | Cost check in the app before any video is checked + Stripe **usage alert** at the monthly budget |
+| Keep the app in sync | **Webhooks** (`checkout.session.completed`, `invoice.paid` for monthly bills and creator invoices, `invoice.payment_action_required`, `invoice.payment_failed`, `billing.alert.triggered`), signature verified, each event handled once |
+| Alerts and spending guard | A second meter counts videos; a Stripe **usage alert** fires after N videos a month (default 4). The app also checks the cost against the monthly budget before any video is checked |
 
 The sandbox is an Indian account: use Stripe's India test card `4000 0035 6000 0008` (international cards such as 4242 are refused for an individual Indian account). Indian rules make the brand approve each automatic card charge, so the monthly bill waits for one approval on Stripe's invoice page: one approval for a whole month of checks.
 

@@ -15,12 +15,13 @@
     <a href="/skus">SKUs</a>
     <a href="/payouts">Payouts</a>
     <a href="/billing">Billing</a>
-    <a href="/settings">Budget</a>
+    <a href="/settings">Settings</a>
   </nav>
   {% if ai_mode != 'real' %}<span class="mode" title="Sample answers, no AI is called">Practice mode</span>{% endif %}
 </div></header>
 <main>
 {% if payment_problem %}<div class="alert error">Your last payment failed, so video checks are paused. <a href="/billing">Go to Billing</a>.</div>
+{% elif videos_alert %}<div class="alert near">Alert: {{ alert_videos }} or more videos checked this month. <a href="/billing">See billing</a>.</div>
 {% elif budget_alert == 'over' %}<div class="alert error">Alert: this month's checks ({{ alert_spent|inr }}) have reached your {{ alert_budget|inr }} budget. <a href="/settings">Change the budget</a>.</div>
 {% elif budget_alert == 'near' %}<div class="alert near">Alert: this month's checks ({{ alert_spent|inr }}) are past 80% of your {{ alert_budget|inr }} budget.</div>
 {% elif billing_needed %}<div class="alert near">Save a card on the Billing page to start checking videos. <a href="/billing">Go to Billing</a>.</div>{% endif %}

@@ -53,7 +53,7 @@
 
 <div class="card">
   <h2 style="margin-top:0">Alerts</h2>
-  <p class="small muted">Stripe watches your usage and warns you at 80% and 100% of your monthly budget of {{ budget|inr }}. Chashma also warns you before checking any video that would go over it. <a href="/settings">Change the budget</a>.</p>
+  <p class="small muted">Stripe counts every video checked and alerts you after {{ alert_videos }} videos in a month. Chashma also warns you before checking anything that would pass your {{ budget|inr }} budget. <a href="/settings">Change in Settings</a>.</p>
 </div>
 
 <h2>Charges, one per video check</h2>

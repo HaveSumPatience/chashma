@@ -45,6 +45,9 @@ def page(request: Request, name: str, **ctx):
     ctx.setdefault("budget_alert", "over" if budget and spent >= budget else ("near" if budget and spent >= 0.8 * budget else ""))
     ctx.setdefault("alert_spent", spent)
     ctx.setdefault("alert_budget", budget)
+    n_alert = int(db.setting("alert_after_videos", "4") or 4)
+    ctx.setdefault("videos_alert", db.month_videos() >= n_alert)
+    ctx.setdefault("alert_videos", n_alert)
     return templates.TemplateResponse(request, name, ctx)
 
 
@@ -409,69 +412,113 @@ def media(vid: int):
 
 # ---------------- payouts and settings ----------------
 
+def payout_state(c) -> dict:
+    """Approved videos (up to the number in the contract), which are already invoiced, and money owed."""
+    terms = json.loads(c["terms_json"])
+    fee = terms.get("fee_per_video_inr") or 0
+    required = terms.get("videos_required") or 0
+    approved = []
+    for v in db.q("SELECT * FROM videos WHERE contract_id = ? AND status = 'checked' ORDER BY id", (c["id"],)):
+        d = latest_decision(v["id"])
+        if d and d["decision"] == "approved":
+            approved.append({"id": v["id"], "filename": v["filename"], "decided_at": d["created_at"]})
+    payable = approved[:required] if required else approved
+    invoices = [dict(i) for i in db.q("SELECT * FROM creator_invoices WHERE contract_id = ? ORDER BY id", (c["id"],))]
+    for i in invoices:
+        i["n_videos"] = len(json.loads(i["video_ids_json"]))
+    invoiced_ids = {vid for i in invoices for vid in json.loads(i["video_ids_json"])}
+    to_invoice = [v for v in payable if v["id"] not in invoiced_ids]
+    link = db.one("SELECT * FROM payout_links WHERE contract_id = ?", (c["id"],))
+    if not link:
+        db.run("INSERT INTO payout_links(contract_id, token) VALUES (?, ?)", (c["id"], uuid.uuid4().hex))
+        link = db.one("SELECT * FROM payout_links WHERE contract_id = ?", (c["id"],))
+    return {"terms": terms, "fee": fee, "approved": approved, "payable": payable, "to_invoice": to_invoice,
+            "invoices": invoices, "earned": len(payable) * fee,
+            "invoiced": sum(i["total_inr"] for i in invoices),
+            "paid": sum(i["total_inr"] for i in invoices if i["status"] == "paid"), "link": link}
+
+
 @app.get("/payouts", response_class=HTMLResponse)
-def payouts(request: Request):
+def payouts(request: Request, error: str | None = None, sent: str | None = None):
     rows = []
     for c in db.q("""SELECT ct.*, cr.name AS creator, cr.country, s.code AS sku_code FROM contracts ct
                      JOIN creators cr ON cr.id = ct.creator_id JOIN skus s ON s.id = ct.sku_id
                      WHERE ct.status = 'locked' ORDER BY cr.name"""):
-        terms = json.loads(c["terms_json"])
-        prog = contract_progress(c["id"])
-        fee = terms.get("fee_per_video_inr") or 0
-        payable = min(prog["approved"], prog["required"] or prog["approved"])
-        link = db.one("SELECT * FROM payout_links WHERE contract_id = ?", (c["id"],))
-        if not link:
-            db.run("INSERT INTO payout_links(contract_id, token) VALUES (?, ?)", (c["id"], uuid.uuid4().hex))
-            link = db.one("SELECT * FROM payout_links WHERE contract_id = ?", (c["id"],))
-        owed = payable * fee
-        rows.append({"c": c, "fee": fee, "progress": prog, "owed": owed, "link": link,
-                     "due": max(0, owed - link["paid_inr"])})
-    return page(request, "payouts.html", rows=rows, total=sum(r["owed"] for r in rows),
-                due=sum(r["due"] for r in rows), base=str(request.base_url))
+        rows.append({"c": c} | payout_state(c))
+    return page(request, "payouts.html", rows=rows, error=error, sent=sent, enabled=billing.enabled(),
+                finance=db.setting("finance_email"), base=str(request.base_url),
+                totals={k: sum(r[k] for r in rows) for k in ("earned", "invoiced", "paid")})
 
 
-@app.post("/payouts/{cid}/paid")
-def mark_paid(cid: int, amount: int = Form(...), reference: str = Form("")):
-    db.run("UPDATE payout_links SET paid_inr = paid_inr + ?, paid_ref = ?, paid_at = ? WHERE contract_id = ?",
-           (max(0, amount), reference.strip()[:120], db.now(), cid))
+@app.post("/payouts/{cid}/invoice")
+def send_invoice(cid: int, po_number: str = Form("")):
+    c = db.one("SELECT * FROM contracts WHERE id = ?", (cid,))
+    cr = dict(db.one("SELECT * FROM creators WHERE id = ?", (c["creator_id"],)))
+    sku = db.one("SELECT code FROM skus WHERE id = ?", (c["sku_id"],))["code"]
+    st = payout_state(c)
+    if not st["to_invoice"]:
+        return go("/payouts?error=Nothing new to invoice for this creator.")
+    try:
+        inv = billing.send_creator_invoice(dict(c), cr, sku, st["to_invoice"], st["fee"], po_number.strip())
+    except Exception as e:
+        return go(f"/payouts?error=Stripe could not create the invoice: {str(e)[:150]}")
+    db.run("""INSERT INTO creator_invoices(contract_id, stripe_invoice_id, number, total_inr, video_ids_json, hosted_url, pdf_url, created_at)
+              VALUES (?,?,?,?,?,?,?,?)""",
+           (cid, inv["id"], inv["number"], inv["total"], json.dumps([v["id"] for v in st["to_invoice"]]),
+            inv["hosted_url"], inv["pdf_url"], db.now()))
+    return go(f"/payouts?sent={inv['number']}")
+
+
+@app.post("/payouts/invoices/{iid}/paid")
+def creator_invoice_paid(iid: int, reference: str = Form("")):
+    i = db.one("SELECT * FROM creator_invoices WHERE id = ?", (iid,))
+    if i and i["status"] != "paid":
+        try:
+            billing.mark_creator_invoice_paid(i["stripe_invoice_id"])
+        except Exception as e:
+            return go(f"/payouts?error=Stripe could not mark it paid: {str(e)[:150]}")
+        db.run("UPDATE creator_invoices SET status = 'paid', paid_ref = ?, paid_at = ? WHERE id = ?",
+               (reference.strip()[:120], db.now(), iid))
     return go("/payouts")
 
 
 @app.get("/p/{token}", response_class=HTMLResponse)
 def creator_payout(request: Request, token: str):
-    """What the creator sees: no login, only their own contract, approved videos and payment status."""
+    """What the creator sees: no login, only their own contract, decisions and invoice status."""
     link = db.one("SELECT * FROM payout_links WHERE token = ?", (token,))
     if not link:
         raise HTTPException(404)
     c = db.one("""SELECT ct.*, cr.name AS creator, s.code AS sku_code, s.name AS sku_name FROM contracts ct
                   JOIN creators cr ON cr.id = ct.creator_id JOIN skus s ON s.id = ct.sku_id WHERE ct.id = ?""",
                (link["contract_id"],))
-    terms = json.loads(c["terms_json"])
-    fee = terms.get("fee_per_video_inr") or 0
+    st = payout_state(c)
     videos = []
     for v in db.q("SELECT * FROM videos WHERE contract_id = ? AND status = 'checked' ORDER BY id", (c["id"],)):
         d = latest_decision(v["id"])
         if d:
             videos.append({"v": v, "d": d})
-    prog = contract_progress(c["id"])
-    owed = min(prog["approved"], prog["required"] or prog["approved"]) * fee
     return templates.TemplateResponse(request, "creator_payout.html", {
-        "c": c, "terms": terms, "fee": fee, "videos": videos, "owed": owed, "link": link,
-        "due": max(0, owed - link["paid_inr"]), "brand": db.setting("brand_name") or "The brand"})
+        "c": c, "st": st, "videos": videos, "brand": db.setting("brand_name") or "The brand"})
 
 
 @app.get("/settings", response_class=HTMLResponse)
-def settings(request: Request):
+def settings(request: Request, saved: int = 0):
     return page(request, "settings.html", budget=int(db.setting("monthly_budget_inr", "0")),
-                price=PRICE_PER_MINUTE_INR, spent=db.month_spend_inr())
+                price=PRICE_PER_MINUTE_INR, spent=db.month_spend_inr(), saved=saved,
+                alert_videos=int(db.setting("alert_after_videos", "4") or 4), videos_month=db.month_videos(),
+                finance_name=db.setting("finance_name"), finance_email=db.setting("finance_email"))
 
 
 @app.post("/settings")
-def save_settings(monthly_budget_inr: int = Form(...)):
+def save_settings(monthly_budget_inr: int = Form(...), alert_after_videos: int = Form(4),
+                  finance_name: str = Form(""), finance_email: str = Form("")):
     db.set_setting("monthly_budget_inr", str(max(0, monthly_budget_inr)))
+    db.set_setting("alert_after_videos", str(max(1, alert_after_videos)))
+    db.set_setting("finance_name", finance_name.strip())
+    db.set_setting("finance_email", finance_email.strip())
     if billing.enabled():
         billing.sync_alert()
-    return go("/settings")
+    return go("/settings?saved=1")
 
 
 # ---------------- billing (Stripe) ----------------
