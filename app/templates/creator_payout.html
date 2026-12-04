@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your payout · {{ brand }}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header><div class="bar"><span class="brand">Chashma</span><span class="muted small" style="color:#ccc">Payout statement for {{ c.creator }}</span></div></header>
+<main style="max-width:760px">
+<h1>Hi {{ c.creator }}</h1>
+<p class="sub">{{ brand }} · {{ c.title }} · {{ c.sku_name }}</p>
+<div class="grid">
+  <div class="card stat"><div class="n">{{ owed|inr }}</div><div class="l">earned ({{ fee|inr }} per approved video)</div></div>
+  <div class="card stat"><div class="n">{{ link.paid_inr|inr }}</div><div class="l">paid to you{% if link.paid_at %} on {{ link.paid_at[:10] }}{% endif %}</div></div>
+  <div class="card stat"><div class="n">{{ due|inr }}</div><div class="l">still to be paid</div></div>
+</div>
+{% if link.paid_ref %}<p class="small muted">Payment reference: {{ link.paid_ref }}</p>{% endif %}
+<h2>Your videos</h2>
+<div class="card">
+<table>
+  <tr><th>Video</th><th>Decision</th><th>Note from the brand</th></tr>
+  {% for x in videos %}
+  <tr><td>{{ x.v.filename }}</td><td><span class="pill {{ x.d.decision }}">{{ x.d.decision }}</span></td><td class="small">{{ x.d.note }}</td></tr>
+  {% else %}
+  <tr><td colspan="3" class="muted">No decisions yet.</td></tr>
+  {% endfor %}
+</table>
+</div>
+<p class="small muted">The contract asks for {{ terms.videos_required }} video(s){% if terms.deadline %} by {{ terms.deadline }}{% endif %}. Questions? Contact {{ brand }}.</p>
+</main>
+</body>
+</html>

@@ -55,7 +55,7 @@
       <div><label>Fee per approved video (₹)</label><input type="number" name="fee_per_video_inr" min="0" value="{{ terms.fee_per_video_inr or '' }}"></div>
       <div><label>Deadline</label><input type="text" name="deadline" placeholder="YYYY-MM-DD" value="{{ terms.deadline or '' }}"></div>
     </div>
-    {% set rows = terms.conditions|length + 2 %}
+    {% set rows = terms.conditions|length + 1 %}
     <input type="hidden" name="n" value="{{ rows }}">
     <table style="margin-top:14px">
       <tr><th>What the video must do</th><th style="width:190px">Who checks it</th><th style="width:110px">Min. seconds</th><th style="width:60px">Remove</th></tr>
@@ -73,7 +73,7 @@
       {% endfor %}
       {% for j in range(terms.conditions|length, rows) %}
       <tr>
-        <td><input type="text" name="desc_{{ j }}" placeholder="Add a condition, e.g. Shows the can for at least 5 seconds"></td>
+        <td><input type="text" name="desc_{{ j }}" placeholder="Add a new condition here (optional), e.g. Shows the can for at least 5 seconds"></td>
         <td><select name="who_{{ j }}"><option value="ai">Chashma AI</option><option value="code">Automatic (length)</option><option value="human">You</option></select></td>
         <td><input type="number" step="1" min="0" name="secs_{{ j }}"></td><td></td>
       </tr>

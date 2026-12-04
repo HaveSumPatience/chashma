@@ -77,10 +77,24 @@ CREATE TABLE IF NOT EXISTS decisions (
 CREATE TABLE IF NOT EXISTS usage (
     id INTEGER PRIMARY KEY,
     video_id INTEGER NOT NULL UNIQUE REFERENCES videos(id),
-    minutes INTEGER NOT NULL,
-    amount_inr INTEGER NOT NULL,
+    minutes INTEGER NOT NULL,      -- started minutes (shown only)
+    seconds INTEGER NOT NULL DEFAULT 0, -- what is billed: Stripe sums seconds and rounds the month total up to a minute
+    amount_inr REAL NOT NULL,      -- this check's share: seconds x price / 60
     stripe_status TEXT NOT NULL DEFAULT 'pending',
     meter_identifier TEXT,        -- unique per charge, so Stripe drops only true retries
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS payout_links (
+    contract_id INTEGER PRIMARY KEY REFERENCES contracts(id),
+    token TEXT NOT NULL UNIQUE,   -- unguessable link the creator opens to see what they are owed
+    paid_inr INTEGER NOT NULL DEFAULT 0,
+    paid_ref TEXT NOT NULL DEFAULT '',
+    paid_at TEXT
+);
+CREATE TABLE IF NOT EXISTS topups (
+    session_id TEXT PRIMARY KEY,  -- Stripe Checkout session: each credit purchase is granted once
+    amount_inr INTEGER NOT NULL,
+    credit_grant_id TEXT,
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS webhook_events (
@@ -119,8 +133,12 @@ def init():
         cols = {r[1] for r in c.execute("PRAGMA table_info(videos)")}
         if "play_path" not in cols:
             c.execute("ALTER TABLE videos ADD COLUMN play_path TEXT")
-        if "meter_identifier" not in {r[1] for r in c.execute("PRAGMA table_info(usage)")}:
+        ucols = {r[1] for r in c.execute("PRAGMA table_info(usage)")}
+        if "meter_identifier" not in ucols:
             c.execute("ALTER TABLE usage ADD COLUMN meter_identifier TEXT")
+        if "seconds" not in ucols:
+            c.execute("ALTER TABLE usage ADD COLUMN seconds INTEGER NOT NULL DEFAULT 0")
+            c.execute("UPDATE usage SET seconds = minutes * 60")
         c.execute(
             "INSERT OR IGNORE INTO settings(key, value) VALUES ('monthly_budget_inr', ?)",
             (str(DEFAULT_MONTHLY_BUDGET_INR),),
@@ -152,7 +170,12 @@ def set_setting(key: str, value: str):
     run("INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
 
 
-def month_spend_inr() -> int:
+def month_seconds() -> int:
     month = datetime.now(timezone.utc).strftime("%Y-%m")
-    row = one("SELECT COALESCE(SUM(amount_inr), 0) AS s FROM usage WHERE substr(created_at, 1, 7) = ?", (month,))
+    row = one("SELECT COALESCE(SUM(seconds), 0) AS s FROM usage WHERE substr(created_at, 1, 7) = ?", (month,))
     return int(row["s"])
+
+
+def month_spend_inr() -> float:
+    from .config import PRICE_PER_MINUTE_INR
+    return round(month_seconds() * PRICE_PER_MINUTE_INR / 60, 2)

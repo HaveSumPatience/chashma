@@ -51,4 +51,4 @@ The script starts the Stripe webhook listener and the app, then opens http://loc
 - `app/media.py`: video length, frame sampling and browser playback copies (bundled ffmpeg)
 - `app/checks.py`: background checker, reuse of earlier answers, usage records
 - `app/billing.py`: Stripe meter, price, plan, top-ups, credit grants, meter events, webhooks
-- `design.md`, `architecture.html`: design notes
+- Design notes and a plain-language overview live outside this repo, next to it on the author's machine

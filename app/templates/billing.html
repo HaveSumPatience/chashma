@@ -2,10 +2,11 @@
 {% block title %}Billing{% endblock %}
 {% block content %}
 <h1>Billing</h1>
-<p class="sub">Pay as you go: each video check costs {{ price|inr }} per started minute. All checks in a month add up to one bill, charged to your saved card. Payments are handled by Stripe.</p>
+<p class="sub">Pay as you go, measured by the second: {{ price|inr }} per minute of video checked. All checks in a month add up to one bill (the month's total is rounded up to the next minute once), paid from your credit first and then your saved card. Payments are handled by Stripe.</p>
 {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
 {% if welcome %}<div class="alert ok">Card saved. Your plan is active and videos can be checked. Nothing was charged today.</div>{% endif %}
 {% if cancelled %}<div class="alert near">No card was saved. You can try again whenever you are ready.</div>{% endif %}
+{% if credited %}<div class="alert ok">Top-up paid. Stripe added it as credit; your next bills use it before your card.</div>{% endif %}
 {% if closed %}<div class="alert ok">The month is closed. Stripe added up every check into one bill; it appears below in a few seconds.</div>{% endif %}
 
 {% if not enabled %}
@@ -23,29 +24,46 @@
 {% else %}
 {% if info.awaiting %}
 <div class="alert near">
-  This month's bill of <strong>â‚¹{{ "{:,.2f}".format(info.awaiting.total) }}</strong> is ready and needs your approval (your bank asks once per charge).
+  This month's bill of <strong>₹{{ "{:,.2f}".format(info.awaiting.total) }}</strong> is ready and needs your approval (your bank asks once per charge).
   <a class="btn" style="margin-left:8px" href="{{ info.awaiting.url }}" target="_blank" rel="noopener">Approve and pay</a>
 </div>
 {% endif %}
 <div class="grid">
-  <div class="card stat"><div class="n">{{ minutes_month }} min</div><div class="l">checked this month</div></div>
+  <div class="card stat"><div class="n">{{ seconds_month|t }}</div><div class="l">of video checked this month (billed as {{ billed_minutes }} min)</div></div>
   <div class="card stat">
-    <div class="n">{% if info.upcoming %}â‚¹{{ "{:,.2f}".format(info.upcoming.total) }}{% else %}â€¦{% endif %}</div>
-    <div class="l">this month's bill so far, as counted by Stripe</div>
+    <div class="n">{% if info.upcoming %}₹{{ "{:,.2f}".format(info.upcoming.subtotal) }}{% else %}…{% endif %}</div>
+    <div class="l">this month's bill so far, as counted by Stripe{% if info.upcoming and info.upcoming.credit_used %} (₹{{ "{:,.2f}".format(info.upcoming.credit_used) }} from credit, ₹{{ "{:,.2f}".format(info.upcoming.due) }} by card){% endif %}</div>
   </div>
+  <div class="card stat"><div class="n">{% if info.credit is not none %}₹{{ "{:,.2f}".format(info.credit) }}{% else %}…{% endif %}</div><div class="l">credit left</div></div>
   <div class="card stat"><div class="n">{{ spent|inr }} <span class="muted small">of {{ budget|inr }}</span></div><div class="l">monthly budget (<a href="/settings">change</a>)</div></div>
-  <div class="card stat"><div class="n" style="font-size:18px">{{ info.card or "â€¦" }}</div><div class="l">saved card</div></div>
+  <div class="card stat"><div class="n" style="font-size:18px">{{ info.card or "…" }}</div><div class="l">saved card</div></div>
 </div>
 {% if info.error %}<div class="alert near">Stripe: {{ info.error }}</div>{% endif %}
+
+<div class="card">
+  <h2 style="margin-top:0">Top up credit</h2>
+  <p class="small muted">Add credit now; Stripe uses it to pay your monthly bills before charging your card. Useful for a campaign budget agreed up front.</p>
+  <div class="row" style="justify-content:flex-start">
+  {% for a in packs %}
+    <form method="post" action="/billing/credits" style="flex:0"><input type="hidden" name="amount" value="{{ a }}">
+      <button class="ghost">Top up {{ a|inr }} <span class="small">({{ a // price }} min)</span></button></form>
+  {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Alerts</h2>
+  <p class="small muted">Stripe watches your usage and warns you at 80% and 100% of your monthly budget of {{ budget|inr }}. Chashma also warns you before checking any video that would go over it. <a href="/settings">Change the budget</a>.</p>
+</div>
 
 <h2>Charges, one per video check</h2>
 <p class="small muted">Every check is a small charge. Stripe adds up a month of them into one bill and charges your card once.</p>
 <div class="card">
 <table>
-  <tr><th>When (UTC)</th><th>Creator</th><th>SKU</th><th>Video</th><th>Minutes</th><th>Amount</th><th>Sent to Stripe</th></tr>
+  <tr><th>When (UTC)</th><th>Creator</th><th>SKU</th><th>Video</th><th>Length</th><th>Amount</th><th>Sent to Stripe</th></tr>
   {% for u in charges %}
   <tr><td class="small">{{ u.created_at.replace('T', ' ')[:16] }}</td><td>{{ u.creator }}</td><td>{{ u.sku }}</td>
-      <td><a href="/videos/{{ u.video_id }}">{{ u.filename }}</a></td><td>{{ u.minutes }}</td><td>{{ u.amount_inr|inr }}</td>
+      <td><a href="/videos/{{ u.video_id }}">{{ u.filename }}</a></td><td>{{ (u.seconds or u.minutes * 60)|t }}</td><td>₹{{ "{:,.2f}".format(u.amount_inr) }}</td>
       <td>{% if u.stripe_status == 'sent' %}<span class="pill ok">recorded</span>{% else %}<span class="pill near">sending</span>{% endif %}</td></tr>
   {% else %}
   <tr><td colspan="7" class="muted">No checks yet.</td></tr>
@@ -56,13 +74,14 @@
 <h2>Monthly bills</h2>
 <div class="card">
 <table>
-  <tr><th>Bill</th><th>Date</th><th>Amount</th><th>Status</th><th></th></tr>
+  <tr><th>Bill</th><th>Type</th><th>Date</th><th>Amount</th><th>From credit</th><th>Status</th><th></th></tr>
   {% for i in info.invoices %}
-  <tr><td>{{ i.number }}</td><td>{{ i.date }}</td><td>â‚¹{{ "{:,.2f}".format(i.total) }}</td>
+  <tr><td>{{ i.number }}</td><td>{{ i.kind }}</td><td>{{ i.date }}</td><td>₹{{ "{:,.2f}".format(i.total) }}</td>
+      <td>{% if i.credit_used %}₹{{ "{:,.2f}".format(i.credit_used) }}{% endif %}</td>
       <td><span class="pill {{ 'ok' if i.status == 'paid' else 'near' }}">{{ 'waiting for approval' if i.status == 'open' else i.status }}</span></td>
       <td>{% if i.url %}<a href="{{ i.url }}" target="_blank" rel="noopener">{{ 'approve and pay' if i.status == 'open' else 'view' }}</a>{% endif %}</td></tr>
   {% else %}
-  <tr><td colspan="5" class="muted">No bills yet. The first one comes at the end of the month.</td></tr>
+  <tr><td colspan="7" class="muted">No bills yet. The first one comes at the end of the month.</td></tr>
   {% endfor %}
 </table>
 <form method="post" action="/billing/close-month" onsubmit="return confirm('Close this month now and bill all checks so far?')">

@@ -23,7 +23,7 @@ app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 app.mount("/frames", StaticFiles(directory=FRAME_DIR), name="frames")
 templates = Jinja2Templates(directory=APP_DIR / "templates")
 templates.env.filters["t"] = fmt_time
-templates.env.filters["inr"] = lambda n: f"₹{int(n or 0):,}"
+templates.env.filters["inr"] = lambda n: f"₹{int(n or 0):,}" if float(n or 0) == int(n or 0) else f"₹{float(n):,.2f}"
 templates.env.globals["ai_mode"] = AI_MODE
 templates.env.globals["youtube_at"] = youtube_at
 
@@ -40,6 +40,11 @@ def page(request: Request, name: str, **ctx):
     ctx.setdefault("brand_name", db.setting("brand_name") or "Your brand")
     ctx.setdefault("billing_needed", billing.enabled() and not billing.active())
     ctx.setdefault("payment_problem", db.setting("payment_problem") == "1")
+    budget = int(db.setting("monthly_budget_inr", "0") or 0)
+    spent = db.month_spend_inr()
+    ctx.setdefault("budget_alert", "over" if budget and spent >= budget else ("near" if budget and spent >= 0.8 * budget else ""))
+    ctx.setdefault("alert_spent", spent)
+    ctx.setdefault("alert_budget", budget)
     return templates.TemplateResponse(request, name, ctx)
 
 
@@ -295,23 +300,24 @@ def batch_plan(bid: int) -> dict:
     budget = int(db.setting("monthly_budget_inr", "0"))
     spent = db.month_spend_inr()
     remaining = max(0, budget - spent)
-    rows, total, running = [], 0, 0
+    rows, total, running = [], 0.0, 0.0
     for v in db.q("SELECT * FROM videos WHERE batch_id = ? ORDER BY id", (bid,)):
         model_key = f"{v['sha256']}:{c['content_hash']}:"
         already = db.one("SELECT 1 FROM reviews WHERE cache_key LIKE ? LIMIT 1", (model_key + "%",))
-        minutes = 0 if already else max(1, math.ceil(v["duration_s"] / 60))
-        cost = minutes * PRICE_PER_MINUTE_INR
+        seconds = 0 if already else max(1, math.ceil(v["duration_s"]))
+        cost = round(seconds * PRICE_PER_MINUTE_INR / 60, 2)
         fits = running + cost <= remaining
         if fits:
             running += cost
         total += cost
-        rows.append({"v": v, "minutes": minutes, "cost": cost, "reused": bool(already), "fits": fits})
-    after = spent + total
+        rows.append({"v": v, "seconds": seconds, "cost": cost, "reused": bool(already), "fits": fits})
+    total, running = round(total, 2), round(running, 2)
+    after = round(spent + total, 2)
     level = "ok" if after <= budget * 0.8 else ("near" if after <= budget else "over")
     return {"b": b, "c": c, "rows": rows, "total": total, "budget": budget, "spent": spent,
             "remaining": remaining, "after": after, "level": level,
             "fit_count": sum(1 for r in rows if r["fits"]), "fit_cost": running,
-            "total_minutes": sum(r["minutes"] for r in rows),
+            "total_billed_seconds": sum(r["seconds"] for r in rows),
             "total_seconds": sum(r["v"]["duration_s"] for r in rows)}
 
 
@@ -413,8 +419,45 @@ def payouts(request: Request):
         prog = contract_progress(c["id"])
         fee = terms.get("fee_per_video_inr") or 0
         payable = min(prog["approved"], prog["required"] or prog["approved"])
-        rows.append({"c": c, "fee": fee, "progress": prog, "owed": payable * fee})
-    return page(request, "payouts.html", rows=rows, total=sum(r["owed"] for r in rows))
+        link = db.one("SELECT * FROM payout_links WHERE contract_id = ?", (c["id"],))
+        if not link:
+            db.run("INSERT INTO payout_links(contract_id, token) VALUES (?, ?)", (c["id"], uuid.uuid4().hex))
+            link = db.one("SELECT * FROM payout_links WHERE contract_id = ?", (c["id"],))
+        owed = payable * fee
+        rows.append({"c": c, "fee": fee, "progress": prog, "owed": owed, "link": link,
+                     "due": max(0, owed - link["paid_inr"])})
+    return page(request, "payouts.html", rows=rows, total=sum(r["owed"] for r in rows),
+                due=sum(r["due"] for r in rows), base=str(request.base_url))
+
+
+@app.post("/payouts/{cid}/paid")
+def mark_paid(cid: int, amount: int = Form(...), reference: str = Form("")):
+    db.run("UPDATE payout_links SET paid_inr = paid_inr + ?, paid_ref = ?, paid_at = ? WHERE contract_id = ?",
+           (max(0, amount), reference.strip()[:120], db.now(), cid))
+    return go("/payouts")
+
+
+@app.get("/p/{token}", response_class=HTMLResponse)
+def creator_payout(request: Request, token: str):
+    """What the creator sees: no login, only their own contract, approved videos and payment status."""
+    link = db.one("SELECT * FROM payout_links WHERE token = ?", (token,))
+    if not link:
+        raise HTTPException(404)
+    c = db.one("""SELECT ct.*, cr.name AS creator, s.code AS sku_code, s.name AS sku_name FROM contracts ct
+                  JOIN creators cr ON cr.id = ct.creator_id JOIN skus s ON s.id = ct.sku_id WHERE ct.id = ?""",
+               (link["contract_id"],))
+    terms = json.loads(c["terms_json"])
+    fee = terms.get("fee_per_video_inr") or 0
+    videos = []
+    for v in db.q("SELECT * FROM videos WHERE contract_id = ? AND status = 'checked' ORDER BY id", (c["id"],)):
+        d = latest_decision(v["id"])
+        if d:
+            videos.append({"v": v, "d": d})
+    prog = contract_progress(c["id"])
+    owed = min(prog["approved"], prog["required"] or prog["approved"]) * fee
+    return templates.TemplateResponse(request, "creator_payout.html", {
+        "c": c, "terms": terms, "fee": fee, "videos": videos, "owed": owed, "link": link,
+        "due": max(0, owed - link["paid_inr"]), "brand": db.setting("brand_name") or "The brand"})
 
 
 @app.get("/settings", response_class=HTMLResponse)
@@ -434,16 +477,20 @@ def save_settings(monthly_budget_inr: int = Form(...)):
 # ---------------- billing (Stripe) ----------------
 
 @app.get("/billing", response_class=HTMLResponse)
-def billing_page(request: Request, welcome: int = 0, closed: int = 0, cancelled: int = 0, error: str | None = None):
-    info = billing.summary() if billing.active() else {"upcoming": None, "invoices": [], "card": None, "awaiting": None, "error": None}
-    minutes_month = db.one("SELECT COALESCE(SUM(minutes),0) n FROM usage WHERE substr(created_at,1,7) = substr(?,1,7)", (db.now(),))["n"]
+def billing_page(request: Request, welcome: int = 0, closed: int = 0, cancelled: int = 0, credited: int = 0,
+                 error: str | None = None):
+    info = billing.summary() if billing.active() else {"upcoming": None, "invoices": [], "card": None, "awaiting": None, "error": None, "credit": None}
+    if billing.active():
+        billing.ensure_current_price()
+    seconds_month = db.month_seconds()
     charges = db.q("""SELECT u.*, v.filename, cr.name AS creator, s.code AS sku FROM usage u
                       JOIN videos v ON v.id = u.video_id JOIN contracts ct ON ct.id = v.contract_id
                       JOIN creators cr ON cr.id = ct.creator_id JOIN skus s ON s.id = ct.sku_id
                       ORDER BY u.id DESC LIMIT 50""")
     return page(request, "billing.html", acct=billing.account(), info=info, events=billing.recent_events(),
                 price=PRICE_PER_MINUTE_INR, enabled=billing.enabled(), active=billing.active(),
-                welcome=welcome, closed=closed, cancelled=cancelled, error=error, minutes_month=minutes_month,
+                welcome=welcome, closed=closed, cancelled=cancelled, error=error, seconds_month=seconds_month,
+                billed_minutes=math.ceil(seconds_month / 60), packs=billing.CREDIT_PACKS, credited=credited,
                 budget=int(db.setting("monthly_budget_inr", "0")), spent=db.month_spend_inr(), charges=charges)
 
 
@@ -458,8 +505,23 @@ def billing_start(request: Request, brand_name: str = Form(...), email: str = Fo
 
 @app.get("/billing/done")
 def billing_done(session_id: str):
+    import stripe as _stripe
+    kind = ((_stripe.checkout.Session.retrieve(session_id).metadata or {}).to_dict() or {}).get("kind")
     ok = billing.finish_checkout(session_id)
+    if kind == "credits":
+        return go("/billing?credited=1" if ok else "/billing?error=The credit pack was not paid.")
     return go("/billing?welcome=1" if ok else "/billing?error=The card was not saved. Please try again.")
+
+
+@app.post("/billing/credits")
+def billing_credits(request: Request, amount: int = Form(...)):
+    if amount not in billing.CREDIT_PACKS:
+        raise HTTPException(400)
+    try:
+        url = billing.start_credits(amount, str(request.base_url))
+    except Exception as e:
+        return go(f"/billing?error=Stripe could not start checkout: {str(e)[:150]}")
+    return RedirectResponse(url, status_code=303)
 
 
 @app.post("/billing/close-month")

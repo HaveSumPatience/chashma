@@ -74,10 +74,10 @@ def check_video(video_id: int):
         "INSERT INTO reviews(video_id, cache_key, model, results_json, frames_json, reused, created_at) VALUES (?,?,?,?,?,0,?)",
         (video_id, cache_key, model, json.dumps(results), json.dumps(frames_meta), db.now()),
     )
-    minutes = max(1, math.ceil(v["duration_s"] / 60))
+    seconds = max(1, math.ceil(v["duration_s"]))
     db.run(
-        "INSERT OR IGNORE INTO usage(video_id, minutes, amount_inr, created_at) VALUES (?,?,?,?)",
-        (video_id, minutes, minutes * PRICE_PER_MINUTE_INR, db.now()),
+        "INSERT OR IGNORE INTO usage(video_id, minutes, seconds, amount_inr, created_at) VALUES (?,?,?,?,?)",
+        (video_id, math.ceil(seconds / 60), seconds, round(seconds * PRICE_PER_MINUTE_INR / 60, 2), db.now()),
     )
     db.run("UPDATE videos SET status = 'checked' WHERE id = ?", (video_id,))
 

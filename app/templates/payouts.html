@@ -2,18 +2,32 @@
 {% block title %}Payouts{% endblock %}
 {% block content %}
 <h1>Creator payouts</h1>
-<p class="sub">What each creator has earned: approved videos (up to the number in their contract) times their fee per video.</p>
+<p class="sub">What each creator has earned: approved videos (up to the number in their contract) times their fee. Send each creator their payout link; mark it paid when you have paid them.</p>
 <div class="card">
 <table>
-  <tr><th>Creator</th><th>Contract</th><th>SKU</th><th>Approved</th><th>Fee per video</th><th>Owed</th></tr>
+  <tr><th>Creator</th><th>Contract</th><th>Approved</th><th>Earned</th><th>Still to pay</th><th>Payout link</th><th>Record a payment</th></tr>
   {% for r in rows %}
-  <tr><td>{{ r.c.creator }} <span class="muted small">{{ r.c.country }}</span></td>
-      <td><a href="/contracts/{{ r.c.id }}">{{ r.c.title }}</a></td><td>{{ r.c.sku_code }}</td>
-      <td>{{ r.progress.approved }} of {{ r.progress.required }}</td><td>{{ r.fee|inr }}</td><td><strong>{{ r.owed|inr }}</strong></td></tr>
+  <tr>
+    <td>{{ r.c.creator }} <span class="muted small">{{ r.c.country }}</span></td>
+    <td><a href="/contracts/{{ r.c.id }}">{{ r.c.title }}</a><div class="small muted">{{ r.c.sku_code }} · {{ r.fee|inr }} per video</div></td>
+    <td>{{ r.progress.approved }} of {{ r.progress.required }}</td>
+    <td>{{ r.owed|inr }}</td>
+    <td>{% if r.due %}<strong>{{ r.due|inr }}</strong>{% elif r.owed %}<span class="pill ok">paid</span>{% else %}<span class="muted">nothing yet</span>{% endif %}</td>
+    <td><a href="/p/{{ r.link.token }}" target="_blank" rel="noopener">open</a>
+      <button type="button" class="jump" onclick="navigator.clipboard.writeText('{{ base }}p/{{ r.link.token }}'); this.textContent='copied'">copy</button></td>
+    <td>{% if r.due %}
+      <form method="post" action="/payouts/{{ r.c.id }}/paid" class="row" style="gap:6px">
+        <input type="hidden" name="amount" value="{{ r.due }}">
+        <input type="text" name="reference" placeholder="Bank or UPI reference" style="min-width:140px">
+        <span style="flex:0"><button class="ghost">Mark {{ r.due|inr }} paid</button></span>
+      </form>
+      {% elif r.link.paid_at %}<span class="small muted">{{ r.link.paid_ref or "paid" }}, {{ r.link.paid_at[:10] }}</span>{% endif %}</td>
+  </tr>
   {% else %}
-  <tr><td colspan="6" class="muted">No locked contracts yet.</td></tr>
+  <tr><td colspan="7" class="muted">No locked contracts yet.</td></tr>
   {% endfor %}
-  <tr><td colspan="5"><strong>Total</strong></td><td><strong>{{ total|inr }}</strong></td></tr>
+  <tr><td colspan="3"><strong>Total</strong></td><td><strong>{{ total|inr }}</strong></td><td><strong>{{ due|inr }}</strong></td><td colspan="2"></td></tr>
 </table>
 </div>
+<p class="small muted">Why not pay creators through Chashma? Stripe does not let an Indian account collect money and pass it on to other people, and cross-border creator payouts need Stripe Connect, which is invite-only in India. At launch, payouts would go through Stripe Connect; until then the brand pays the creator directly and records it here.</p>
 {% endblock %}

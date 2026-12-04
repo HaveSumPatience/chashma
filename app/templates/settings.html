@@ -4,9 +4,10 @@
 <h1>Checking budget</h1>
 <p class="sub">Before any batch is checked, Chashma adds up the video minutes and warns you if it would pass this budget.</p>
 <div class="card">
-  <p>Price: <strong>{{ price|inr }}</strong> per started minute of video checked. Spent this month: <strong>{{ spent|inr }}</strong>.</p>
+  <p>Price: <strong>{{ price|inr }}</strong> per minute of video, measured by the second. This month so far: <strong>{{ spent|inr }}</strong>.
+  You get an alert at 80% and at 100% of the budget.</p>
   <form method="post" action="/settings" class="row" style="max-width:480px">
-    <div><input type="number" name="monthly_budget_inr" value="{{ budget }}" min="0" step="100"></div>
+    <div><input type="number" name="monthly_budget_inr" value="{{ budget }}" min="1" step="1"></div>
     <div style="flex:0"><button>Save budget</button></div>
   </form>
 </div>

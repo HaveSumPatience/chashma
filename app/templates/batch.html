@@ -10,13 +10,13 @@ Nothing has been checked or charged yet.</p>
 {% else %}
 <div class="alert {{ p.level }}">
   {% if p.level == 'ok' %}
-    {{ p.total_seconds|t }} of video, billed as {{ p.total_minutes }} min = <strong>{{ p.total|inr }}</strong>, added to this month's bill.
+    {{ p.total_seconds|t }} of video, billed by the second = <strong>{{ p.total|inr }}</strong>, added to this month's bill.
     This month so far: {{ p.after|inr }} of your {{ p.budget|inr }} budget.
   {% elif p.level == 'near' %}
-    Close to your budget: these {{ p.total_minutes }} min cost <strong>{{ p.total|inr }}</strong> and take this month to
+    Close to your budget: these {{ p.total_billed_seconds|t }} of video cost <strong>{{ p.total|inr }}</strong> and take this month to
     {{ p.after|inr }} of {{ p.budget|inr }}.
   {% else %}
-    Over budget: these {{ p.total_minutes }} min cost <strong>{{ p.total|inr }}</strong>, and {{ p.remaining|inr }} is left of your {{ p.budget|inr }} monthly budget.
+    Over budget: these {{ p.total_billed_seconds|t }} of video cost <strong>{{ p.total|inr }}</strong>, and {{ p.remaining|inr }} is left of your {{ p.budget|inr }} monthly budget.
     Checking all of them takes this month to {{ p.after|inr }}.
     {% if p.fit_count %}The first {{ p.fit_count }} fit within budget ({{ p.fit_cost|inr }}).{% endif %}
   {% endif %}
@@ -31,15 +31,15 @@ Nothing has been checked or charged yet.</p>
   <tr>
     <td>{{ r.v.filename }}{% if not r.fits %}<div><span class="pill over">over budget</span></div>{% endif %}</td>
     <td>{{ r.v.duration_s|t }}</td>
-    <td>{% if r.reused %}<span class="pill ok">already checked</span>{% else %}{{ r.minutes }} min{% endif %}</td>
+    <td>{% if r.reused %}<span class="pill ok">already checked</span>{% else %}{{ r.seconds }} s{% endif %}</td>
     <td>{{ r.cost|inr }}</td>
     <td><input type="url" name="link_{{ r.v.id }}" placeholder="https://youtube.com/shorts/..."></td>
     <td><input type="text" name="caption_{{ r.v.id }}" placeholder="Post caption"></td>
   </tr>
   {% endfor %}
 </table>
-<p class="small muted">Price: {{ price|inr }} per started minute of video. The same file checked again under the same contract is free.
-Each check is added to one monthly bill (<a href="/settings">change budget</a>).</p>
+<p class="small muted">Price: {{ price|inr }} per minute, measured by the second. Stripe adds up the month's seconds and rounds the total up to the next minute once, on the monthly bill.
+The same file checked again under the same contract is free (<a href="/settings">change budget</a>).</p>
 </div>
 <div class="row" style="justify-content:flex-start">
   {% if not allowed %}
