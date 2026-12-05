@@ -40,16 +40,7 @@
 </div>
 {% if info.error %}<div class="alert near">Stripe: {{ info.error }}</div>{% endif %}
 
-<div class="card">
-  <h2 style="margin-top:0">Top up credit</h2>
-  <p class="small muted">Add credit now; Stripe uses it to pay your monthly bills before charging your card. Useful for a campaign budget agreed up front.</p>
-  <div class="row" style="justify-content:flex-start">
-  {% for a in packs %}
-    <form method="post" action="/billing/credits" style="flex:0"><input type="hidden" name="amount" value="{{ a }}">
-      <button class="ghost">Top up {{ a|inr }} <span class="small">({{ a // price }} min)</span></button></form>
-  {% endfor %}
-  </div>
-</div>
+
 
 <div class="card">
   <h2 style="margin-top:0">Alerts</h2>
@@ -101,4 +92,16 @@
   {% endfor %}
 </table>
 </div>
+{% if enabled and active %}
+<div class="card" style="margin-top:16px">
+  <h2 style="margin-top:0">Top up credit</h2>
+  <p class="small muted">Add credit now; Stripe uses it to pay your monthly bills before charging your card. Useful for a campaign budget agreed up front.</p>
+  <div class="row" style="justify-content:flex-start">
+  {% for a in packs %}
+    <form method="post" action="/billing/credits" style="flex:0"><input type="hidden" name="amount" value="{{ a }}">
+      <button class="ghost" style="white-space:nowrap">Top up {{ a|inr }} <span class="small">({{ a // price }} min)</span></button></form>
+  {% endfor %}
+  </div>
+</div>
+{% endif %}
 {% endblock %}

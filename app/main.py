@@ -439,13 +439,13 @@ def payout_state(c) -> dict:
 
 
 @app.get("/payouts", response_class=HTMLResponse)
-def payouts(request: Request, error: str | None = None, sent: str | None = None):
+def payouts(request: Request, error: str | None = None, sent: str | None = None, emailed: int = 1):
     rows = []
     for c in db.q("""SELECT ct.*, cr.name AS creator, cr.country, s.code AS sku_code FROM contracts ct
                      JOIN creators cr ON cr.id = ct.creator_id JOIN skus s ON s.id = ct.sku_id
                      WHERE ct.status = 'locked' ORDER BY cr.name"""):
         rows.append({"c": c} | payout_state(c))
-    return page(request, "payouts.html", rows=rows, error=error, sent=sent, enabled=billing.enabled(),
+    return page(request, "payouts.html", rows=rows, error=error, sent=sent, emailed=emailed, enabled=billing.enabled(),
                 finance=db.setting("finance_email"), base=str(request.base_url),
                 totals={k: sum(r[k] for r in rows) for k in ("earned", "invoiced", "paid")})
 
@@ -466,7 +466,7 @@ def send_invoice(cid: int, po_number: str = Form("")):
               VALUES (?,?,?,?,?,?,?,?)""",
            (cid, inv["id"], inv["number"], inv["total"], json.dumps([v["id"] for v in st["to_invoice"]]),
             inv["hosted_url"], inv["pdf_url"], db.now()))
-    return go(f"/payouts?sent={inv['number']}")
+    return go(f"/payouts?sent={inv['number']}&emailed={1 if inv['emailed'] else 0}")
 
 
 @app.post("/payouts/invoices/{iid}/paid")

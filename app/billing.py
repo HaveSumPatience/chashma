@@ -336,7 +336,8 @@ def send_creator_invoice(contract: dict, creator: dict, sku_code: str, videos: l
     inv = stripe.Invoice.create(
         customer=fid, collection_method="send_invoice", days_until_due=30, currency="inr",
         pending_invoice_items_behavior="exclude",
-        description=f"Creator fee: {len(videos)} approved sponsored video(s) for {contract['title']}",
+        description=(f"Fee owed to creator {creator['name']} for {len(videos)} approved sponsored video(s) "
+                     f"({contract['title']}). In this sandbox Chashma collects it on the creator's behalf."),
         custom_fields=fields,
         footer="Sandbox demo. At launch this fee is paid straight to the creator through Stripe Connect; Chashma never holds creator money.",
         metadata={"app": "chashma", "kind": "creator_fee", "contract_id": str(contract["id"]), "creator": creator["name"]},
@@ -345,7 +346,13 @@ def send_creator_invoice(contract: dict, creator: dict, sku_code: str, videos: l
         stripe.InvoiceItem.create(customer=fid, invoice=inv.id, amount=fee_inr * 100, currency="inr",
                                   description=f"Approved video: {v['filename']} ({sku_code})")
     inv = stripe.Invoice.finalize_invoice(inv.id)
-    return {"id": inv.id, "number": inv.number, "total": inv.total // 100,
+    emailed = True
+    try:
+        stripe.Invoice.send_invoice(inv.id)  # Stripe emails it to finance (sandbox: only to your Stripe team's emails)
+    except stripe.StripeError as e:
+        emailed = False
+        log.warning("invoice %s not emailed: %s", inv.id, e)
+    return {"id": inv.id, "number": inv.number, "total": inv.total // 100, "emailed": emailed,
             "hosted_url": inv.hosted_invoice_url, "pdf_url": inv.invoice_pdf}
 
 

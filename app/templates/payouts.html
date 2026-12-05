@@ -4,7 +4,8 @@
 <h1>Creator payouts</h1>
 <p class="sub">Each creator earns their fee for every approved video (up to the number in their contract). Send your finance team one Stripe invoice per creator; they pay it on Stripe's page or by bank transfer.</p>
 {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
-{% if sent %}<div class="alert ok">Invoice {{ sent }} created in Stripe for your finance team.</div>{% endif %}
+{% if sent %}<div class="alert ok">Invoice {{ sent }} created in Stripe{% if emailed %} and emailed to {{ finance or "your finance team" }}{% else %}; Stripe could not email it, use the "email finance" link below{% endif %}.
+  <span class="small">In this sandbox Stripe only delivers emails to people on your Stripe account.</span></div>{% endif %}
 {% if not finance %}<div class="alert near">Add your finance team's name and email on the <a href="/settings">Settings</a> page, so invoices go to the right person.</div>{% endif %}
 
 {% for r in rows %}
@@ -24,11 +25,15 @@
   </div>
 
   {% if r.to_invoice %}
-  <form method="post" action="/payouts/{{ r.c.id }}/invoice" class="row" style="margin-top:12px;justify-content:flex-start">
-    <span style="flex:0;white-space:nowrap">{{ r.to_invoice|length }} approved video(s) not invoiced yet: <strong>{{ (r.to_invoice|length * r.fee)|inr }}</strong></span>
-    <input type="text" name="po_number" placeholder="PO number (optional)" style="max-width:200px">
-    <span style="flex:0"><button {% if not enabled %}disabled{% endif %}>Send invoice to finance</button></span>
-  </form>
+  <div style="margin-top:14px;padding:12px 14px;border:1px dashed var(--line);border-radius:8px">
+    <div><strong>{{ r.to_invoice|length }} approved video{{ '' if r.to_invoice|length == 1 else 's' }} not invoiced yet: {{ (r.to_invoice|length * r.fee)|inr }}</strong>
+      <span class="small muted">({{ r.to_invoice|map(attribute='filename')|join(', ') }})</span></div>
+    <form method="post" action="/payouts/{{ r.c.id }}/invoice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
+      <input type="text" name="po_number" placeholder="PO number (optional)" style="width:220px">
+      <button style="white-space:nowrap" {% if not enabled %}disabled{% endif %}>Send invoice to finance</button>
+      <span class="small muted">Goes to {{ finance or "your finance team (set it in Settings)" }} through Stripe.</span>
+    </form>
+  </div>
   {% endif %}
 
   {% if r.invoices %}
@@ -44,9 +49,9 @@
         {% if i.pdf_url %} · <a href="{{ i.pdf_url }}" target="_blank" rel="noopener">PDF</a>{% endif %}
         {% if finance and i.status != 'paid' %} · <a href="mailto:{{ finance }}?subject=Creator%20invoice%20{{ i.number }}%20({{ r.c.creator|urlencode }})&body=Please%20pay%20creator%20invoice%20{{ i.number }}%20for%20{{ i.total_inr }}%20INR%3A%20{{ i.hosted_url|urlencode }}">email finance</a>{% endif %}</td>
       <td>{% if i.status != 'paid' %}
-        <form method="post" action="/payouts/invoices/{{ i.id }}/paid" class="row" style="gap:6px">
-          <input type="text" name="reference" placeholder="Bank transfer reference" style="min-width:150px">
-          <span style="flex:0"><button class="ghost">Paid by bank transfer</button></span>
+        <form method="post" action="/payouts/invoices/{{ i.id }}/paid" style="display:flex;gap:6px;align-items:center">
+          <input type="text" name="reference" placeholder="Bank transfer reference" style="width:170px">
+          <button class="ghost" style="white-space:nowrap">Paid by bank transfer</button>
         </form>{% endif %}</td>
     </tr>
     {% endfor %}
