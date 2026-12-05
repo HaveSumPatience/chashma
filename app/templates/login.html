@@ -16,6 +16,12 @@
         style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit">
       <p><button style="width:100%" data-busy="Signing in…">Sign in</button></p>
     </form>
+    {% if demo_login %}
+    <div class="alert ok small" style="display:flex;justify-content:space-between;gap:10px;align-items:center">
+      <span>Demo login: <strong>{{ demo_login.email }}</strong> / <strong>{{ demo_login.password }}</strong></span>
+      <button type="button" class="ghost" style="white-space:nowrap;padding:4px 10px" data-e="{{ demo_login.email }}" data-p="{{ demo_login.password }}" onclick="var f=this.closest('.login-card').querySelector('form');f.email.value=this.dataset.e;f.password.value=this.dataset.p;f.requestSubmit()">Use it</button>
+    </div>
+    {% endif %}
     <p class="small muted" style="margin-bottom:0">New here? Read <a href="/how-to-use">how to use Chashma</a> first. All brands, creators and payments here are made up (Stripe test mode).</p>
   </div>
 </div>

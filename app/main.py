@@ -16,7 +16,8 @@ from pydantic import ValidationError
 import re
 
 from . import ai, billing, checks, db
-from .config import AI_MODE, CONTRACT_READ_INR, FRAME_DIR, MANAGERS, PRICE_PER_MINUTE_INR, UPLOAD_DIR
+from .config import (AI_MODE, CONTRACT_READ_INR, FRAME_DIR, MANAGER_EMAIL, MANAGER_PASSWORD, MANAGERS,
+                     PRICE_PER_MINUTE_INR, UPLOAD_DIR)
 from .media import duration_seconds, fmt_time, sha256_file, youtube_at
 
 APP_DIR = Path(__file__).parent
@@ -30,6 +31,8 @@ templates.env.globals["ai_mode"] = AI_MODE
 templates.env.globals["youtube_at"] = youtube_at
 templates.env.globals["read_fee"] = CONTRACT_READ_INR
 templates.env.globals["price"] = PRICE_PER_MINUTE_INR
+# Demo login shown on the sign-in and How to use pages, so judges and mentors can try the app.
+templates.env.globals["demo_login"] = {"email": MANAGER_EMAIL, "password": MANAGER_PASSWORD} if MANAGER_EMAIL and MANAGER_PASSWORD else None
 
 VIDEO_TYPES = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 

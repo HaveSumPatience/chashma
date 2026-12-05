@@ -7,7 +7,7 @@
 <div class="card">
   <h2 style="margin-top:0">Try it in 5 minutes</h2>
   <ol class="steps">
-    <li><strong>Sign in</strong> with the brand manager login you were given.</li>
+    <li><strong>Sign in</strong> as the brand manager{% if demo_login %}: email <kbd>{{ demo_login.email }}</kbd>, password <kbd>{{ demo_login.password }}</kbd>{% endif %}. <a href="/login">Sign in page</a></li>
     <li><strong>Billing → Save a card with Stripe.</strong> Use Stripe's India test card <kbd>4000 0035 6000 0008</kbd>, any future date, any CVC, and approve the test 3D Secure page. Nothing is charged today.</li>
     <li><strong>SKUs → add the product</strong>, for example <kbd>SCH-TONIC-300</kbd> Schweppes Indian Tonic Water 300 ml can.</li>
     <li><strong>Creators → add a creator</strong>, then <strong>New contract</strong>. Paste a brief (there is a sample in <code>samples/schweppes_brief.txt</code> in the repo) and click <em>Read contract</em>. Claude turns it into a checklist. <span class="muted">Charge: {{ read_fee|inr }}.</span></li>
