@@ -19,6 +19,7 @@
     <label>Brand name</label><input type="text" name="brand_name" value="{{ acct.brand_name or 'Schweppes' }}" required>
     <label>Billing email</label><input type="text" name="email" value="{{ acct.email or '' }}" placeholder="finance@brand.example" required>
     <p><button>Save a card with Stripe</button> <span class="muted small">Opens Stripe's secure page. Nothing is charged today.</span></p>
+    <div class="alert ok small" style="margin:0">Test card (Stripe test mode): <strong style="font-family:ui-monospace,Consolas,monospace;font-size:14px">4000 0035 6000 0008</strong>, any future date, any CVC, any name. On the bank page that follows, click <strong>Complete</strong>.</div>
   </form>
 </div>
 {% else %}
@@ -96,6 +97,7 @@
 {% if enabled and active %}
 <div class="card" style="margin-top:16px">
   <h2 style="margin-top:0">Top up credit</h2>
+  <p class="small"><span class="pill ok">Test card</span> <strong style="font-family:ui-monospace,Consolas,monospace">4000 0035 6000 0008</strong>, any future date, any CVC.</p>
   <p class="small muted">Add credit now; Stripe uses it to pay your monthly bills before charging your card. Useful for a campaign budget agreed up front.</p>
   <div class="row" style="justify-content:flex-start">
   {% for a in packs %}
