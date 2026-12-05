@@ -2,7 +2,7 @@
 {% block title %}Payouts{% endblock %}
 {% block content %}
 <h1>Creator payouts</h1>
-<p class="sub">Each creator earns their fee for every approved video (up to the number in their contract). Send your finance team one Stripe invoice per creator; they pay it on Stripe's page or by bank transfer.</p>
+<p class="sub">Each creator earns their fee for every approved video (up to the number in their contract). Send your finance team one Stripe invoice per creator. Stripe forwards the payment straight to the creator's own Stripe account (Stripe Connect): Chashma never holds creator money.</p>
 {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
 {% if sent %}<div class="alert ok">Invoice {{ sent }} created in Stripe{% if emailed %} and emailed to {{ finance or "your finance team" }}{% else %}; Stripe could not email it, use the "email finance" link below{% endif %}.
   <span class="small">In this sandbox Stripe only delivers emails to people on your Stripe account.</span></div>{% endif %}
@@ -63,5 +63,5 @@
 {% endfor %}
 
 {% if rows %}<p><strong>All creators:</strong> earned {{ totals.earned|inr }} · invoiced {{ totals.invoiced|inr }} · paid {{ totals.paid|inr }}</p>{% endif %}
-<p class="small muted">In this sandbox the invoice comes from Chashma's Stripe account. At launch each creator connects their own Stripe account (Stripe Connect), so finance's payment goes straight to the creator and Chashma never holds creator money. Stripe also collects the creator's bank and tax details then.</p>
+<p class="small muted">How the money moves: brand finance pays the invoice, Stripe sends it on to the creator's connected Stripe account (a Connect destination charge), and the creator's bank and tax details stay with Stripe. If finance pays the creator by bank transfer instead, mark it paid here.</p>
 {% endblock %}

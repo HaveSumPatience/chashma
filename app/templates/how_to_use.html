@@ -14,7 +14,7 @@
     <li><strong>Edit the checklist</strong> in plain fields if needed, then <strong>Lock</strong> it. A locked checklist gets a fingerprint and never changes, so every video is judged by the same rules.</li>
     <li><strong>Upload the creator's videos.</strong> Before anything runs, Chashma shows the cost by the second against your monthly budget. Confirm. <span class="muted">Charge: {{ price|inr }} a minute, counted by the second.</span></li>
     <li><strong>Open a checked video.</strong> Each condition says met, not met or needs you, with a 2 to 3 line reason. Click a time to jump the video there. Override anything you disagree with, then <strong>Approve</strong> or <strong>Reject</strong>. The AI never decides.</li>
-    <li><strong>Payouts → Send invoice to finance.</strong> Approved videos become one Stripe invoice to the brand's accounts payable team, with a PO number. When finance pays by bank transfer, click <em>Paid by bank transfer</em>.</li>
+    <li><strong>Payouts → Send invoice to finance.</strong> Approved videos become one Stripe invoice to the brand's accounts payable team, with a PO number. When finance pays, Stripe forwards the money to the creator's own Stripe account. If they pay the creator by bank transfer instead, click <em>Paid by bank transfer</em>.</li>
     <li><strong>Billing → Close this month now</strong> (demo shortcut). Stripe totals every contract read and video check into one bill, takes your top-up credit first, then the card.</li>
   </ol>
 </div>
@@ -32,10 +32,10 @@
   <path class="wire" d="M600 86 H720"/><text class="lbl" x="612" y="78">1 card charge</text>
   <path class="wire" d="M130 132 V268"/><text class="lbl" x="140" y="204">approve video</text><text class="lbl" x="140" y="220">= invoice finance</text>
   <path class="wire" d="M240 314 H370"/><text class="lbl" x="262" y="306">finance pays</text>
-  <path class="wire later" d="M600 314 H720"/><text class="lbl" x="606" y="306" style="fill:#6b6a65">at launch: Connect</text>
+  <path class="wire" d="M600 314 H720"/><text class="lbl" x="606" y="306">Connect: straight to creator</text>
   <path class="wire" d="M240 112 C300 180 330 200 370 120" style="opacity:.5"/><text class="lbl" x="250" y="170" style="opacity:.8">top-up = credit grant</text>
 </svg>
-<p class="small muted" style="margin:6px 0 0"><strong>Today (sandbox):</strong> the creator invoice is paid into Chashma's own Stripe account, standing in for the creator. <strong>At launch:</strong> each creator connects a Stripe account (Stripe Connect), finance's payment lands straight with the creator, and Chashma never holds creator money.</p>
+<p class="small muted" style="margin:6px 0 0"><strong>Chashma never holds creator money.</strong> Each creator gets their own Stripe account (Stripe Connect). The invoice to finance is a destination charge: when finance pays, Stripe sends the money on to the creator's account. Chashma only earns its own fees for AI work.</p>
 </div>
 
 <h2>Stripe pieces used</h2>
@@ -47,7 +47,7 @@
   <tr><td>One bill a month for all of it</td><td>Subscription invoice with both metered prices</td></tr>
   <tr><td>Prepay a campaign budget</td><td>Checkout (payment mode) + Billing credit grants</td></tr>
   <tr><td>Warn after N videos a month</td><td>Count meter + usage alert (billing.alert.triggered)</td></tr>
-  <tr><td>Pay creators per approved video</td><td>Invoicing to the brand's finance team (Connect at launch)</td></tr>
+  <tr><td>Pay creators per approved video</td><td>Invoicing to the brand's finance team, paid through to the creator's own account with Stripe Connect (destination charge)</td></tr>
   <tr><td>Keep the app in sync</td><td>Webhooks, signature checked, each event handled once</td></tr>
 </table></div>
 

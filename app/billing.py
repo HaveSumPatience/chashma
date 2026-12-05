@@ -366,11 +366,49 @@ def finance_customer() -> str:
     return fid
 
 
+def creator_account(creator: dict) -> str | None:
+    """The creator's own Stripe account (Stripe Connect). Created the first time they are invoiced.
+    Payments on their invoices are forwarded there, so Chashma never holds creator money."""
+    if creator.get("stripe_account_id"):
+        return creator["stripe_account_id"]
+    try:
+        acct = stripe.Account.create(type="standard", country="IN",
+                                     email=f"creator-{creator['id']}@creators.chashma.test",
+                                     business_profile={"name": creator["name"][:80]},
+                                     metadata={"app": "chashma", "creator_id": str(creator["id"])})
+    except stripe.StripeError as e:
+        log.warning("could not create a Stripe account for creator %s: %s", creator["id"], e)
+        return None
+    db.run("UPDATE creators SET stripe_account_id = ? WHERE id = ?", (acct.id, creator["id"]))
+    return acct.id
+
+
+def creator_onboarding_url(creator: dict, base_url: str) -> str | None:
+    acct = creator_account(creator)
+    if not acct:
+        return None
+    link = stripe.AccountLink.create(account=acct, type="account_onboarding",
+                                     refresh_url=f"{base_url}creators/{creator['id']}",
+                                     return_url=f"{base_url}creators/{creator['id']}?onboarded=1")
+    return link.url
+
+
+def creator_account_status(acct_id: str | None) -> str:
+    if not acct_id or not enabled():
+        return "none"
+    try:
+        a = stripe.Account.retrieve(acct_id)
+        return "ready" if a.charges_enabled or (a.capabilities and a.capabilities.to_dict().get("transfers") == "active") else "pending"
+    except stripe.StripeError:
+        return "pending"
+
+
 def send_creator_invoice(contract: dict, creator: dict, sku_code: str, videos: list[dict], fee_inr: int,
                          po_number: str = "") -> dict:
     """One Stripe invoice to finance: a line per approved video, due in 30 days, finalised so it has a
     hosted page and PDF. Finance pays it on Stripe's page or by bank transfer (then marked paid)."""
     fid = finance_customer()
+    dest = creator_account(creator)
     fields = [{"name": "Creator", "value": f"{creator['name']} {creator['handle']} ({creator['country']})"[:140]},
               {"name": "Contract", "value": contract["title"][:140]}]
     if po_number:
@@ -379,9 +417,12 @@ def send_creator_invoice(contract: dict, creator: dict, sku_code: str, videos: l
         customer=fid, collection_method="send_invoice", days_until_due=30, currency="inr",
         pending_invoice_items_behavior="exclude",
         description=(f"Fee owed to creator {creator['name']} for {len(videos)} approved sponsored video(s) "
-                     f"({contract['title']}). In this sandbox Chashma collects it on the creator's behalf."),
-        custom_fields=fields,
-        footer="Sandbox demo. At launch this fee is paid straight to the creator through Stripe Connect; Chashma never holds creator money.",
+                     f"({contract['title']})."
+                     + (" Your payment goes straight to the creator's own Stripe account (Stripe Connect). Chashma does not hold this money."
+                        if dest else " Pay the creator directly.")),
+        custom_fields=fields + ([{"name": "Paid to", "value": f"{creator['name']} (creator's Stripe account)"[:140]}] if dest else []),
+        footer="Chashma prepares this invoice for the brand. The money is paid to the creator, never to Chashma.",
+        **({"transfer_data": {"destination": dest}} if dest else {}),
         metadata={"app": "chashma", "kind": "creator_fee", "contract_id": str(contract["id"]), "creator": creator["name"]},
     )
     for v in videos:
@@ -394,7 +435,7 @@ def send_creator_invoice(contract: dict, creator: dict, sku_code: str, videos: l
     except stripe.StripeError as e:
         emailed = False
         log.warning("invoice %s not emailed: %s", inv.id, e)
-    return {"id": inv.id, "number": inv.number, "total": inv.total // 100, "emailed": emailed,
+    return {"id": inv.id, "number": inv.number, "total": inv.total // 100, "emailed": emailed, "to_creator": bool(dest),
             "hosted_url": inv.hosted_invoice_url, "pdf_url": inv.invoice_pdf}
 
 

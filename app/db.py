@@ -153,6 +153,9 @@ def init():
     with connect() as c:
         c.execute("PRAGMA journal_mode = WAL")
         c.executescript(SCHEMA)
+        crcols = {r[1] for r in c.execute("PRAGMA table_info(creators)")}
+        if "stripe_account_id" not in crcols:
+            c.execute("ALTER TABLE creators ADD COLUMN stripe_account_id TEXT")  # creator's own Stripe account (Connect)
         cols = {r[1] for r in c.execute("PRAGMA table_info(videos)")}
         if "play_path" not in cols:
             c.execute("ALTER TABLE videos ADD COLUMN play_path TEXT")

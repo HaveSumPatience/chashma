@@ -22,7 +22,7 @@ Stripe's micro-transactions pattern: many small charges add up and the card is c
 | Charge for each AI contract read | A second **Billing Meter** (count) + metered price (INR 10 per read) on the same plan, so it lands on the same monthly bill |
 | Charge per minute of video checked | **Billing Meter** summing seconds + **metered recurring price** (INR 20 per minute; the month's total is divided by 60 and rounded up once), one **meter event** per checked video with a stored unique identifier |
 | Top up | **Checkout** (payment mode); each top-up becomes a **Billing credit grant** that pays the monthly bill before the card |
-| Creator fees | **Invoicing**: one invoice per creator to the brand's finance team (line per approved video, PO number, due in 30 days); "paid by bank transfer" marks it paid. Sandbox demo: at launch this goes through **Stripe Connect**, straight to the creator |
+| Creator fees | **Invoicing**: one invoice per creator to the brand's finance team (line per approved video, PO number, due in 30 days). **Stripe Connect** destination charge: each creator has their own connected account and the payment is forwarded there, so Chashma never holds creator money. "Paid by bank transfer" records a direct payment |
 | Save the brand's card once | **Checkout** in subscription mode (nothing charged that day) |
 | One charge a month | The subscription **invoice** totals every check and charges the saved card |
 | Keep the app in sync | **Webhooks** (`checkout.session.completed`, `invoice.paid` for monthly bills and creator invoices, `invoice.payment_action_required`, `invoice.payment_failed`, `billing.alert.triggered`), signature verified, each event handled once |

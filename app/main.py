@@ -215,7 +215,7 @@ def create_creator(name: str = Form(...), handle: str = Form(""), platform: str 
 
 
 @app.get("/creators/{cid}", response_class=HTMLResponse)
-def creator(request: Request, cid: int):
+def creator(request: Request, cid: int, error: str | None = None, onboarded: int = 0):
     cr = db.one("SELECT * FROM creators WHERE id = ?", (cid,))
     if not cr:
         raise HTTPException(404)
@@ -224,7 +224,18 @@ def creator(request: Request, cid: int):
                      JOIN skus s ON s.id = ct.sku_id WHERE ct.creator_id = ? ORDER BY ct.id""", (cid,)):
         contracts.append({"c": c, "progress": contract_progress(c["id"])})
     videos = video_rows("ct.creator_id = ?", (cid,))
-    return page(request, "creator.html", cr=cr, contracts=contracts, videos=videos)
+    return page(request, "creator.html", cr=cr, contracts=contracts, videos=videos, enabled=billing.enabled(), error=error, onboarded=onboarded,
+                acct_status=billing.creator_account_status(cr["stripe_account_id"]))
+
+
+@app.post("/creators/{cid}/stripe")
+def creator_stripe(request: Request, cid: int):
+    cr = db.one("SELECT * FROM creators WHERE id = ?", (cid,))
+    try:
+        url = billing.creator_onboarding_url(dict(cr), str(request.base_url))
+    except Exception as e:
+        url, err = None, str(e)[:150]
+    return RedirectResponse(url, status_code=303) if url else go(f"/creators/{cid}?error=Stripe could not set up the creator's account.")
 
 
 def video_rows(where: str, args) -> list[dict]:
