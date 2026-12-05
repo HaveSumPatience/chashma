@@ -6,7 +6,11 @@
   <div class="login-card">
     {% include "_logo.html" %}
     <h1>Sign in to Chashma</h1>
-    <p class="sub">For brand managers. Check every sponsored video against its contract: the AI points to the second, you make the call.</p>
+    <div class="small" style="margin:6px 0 16px;padding:12px 14px;border-left:3px solid var(--accent);background:#fff7f3;border-radius:6px;line-height:1.55">
+      <div><strong>The problem:</strong> brands pay creators for sponsored videos, but nobody has time to watch every video and check it against the contract.</div>
+      <div><strong>Chashma:</strong> AI watches each video, checks every rule in the contract and points to the exact second.</div>
+      <div><strong>You decide:</strong> approve or reject, Stripe bills each AI check and sends the creator's invoice to your finance team.</div>
+    </div>
     {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
     {% if not configured %}<div class="alert near">No manager login is set on this server yet. Add CHASHMA_MANAGER_EMAIL and CHASHMA_MANAGER_PASSWORD to its environment.</div>{% endif %}
     <form class="stack" method="post" action="/login">
