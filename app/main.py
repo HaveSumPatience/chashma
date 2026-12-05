@@ -16,8 +16,7 @@ from pydantic import ValidationError
 import re
 
 from . import ai, billing, checks, db
-from .config import (AI_MODE, CONTRACT_READ_INR, FRAME_DIR, MANAGER_EMAIL, MANAGER_NAME, MANAGER_PASSWORD,
-                     PRICE_PER_MINUTE_INR, UPLOAD_DIR)
+from .config import AI_MODE, CONTRACT_READ_INR, FRAME_DIR, MANAGERS, PRICE_PER_MINUTE_INR, UPLOAD_DIR
 from .media import duration_seconds, fmt_time, sha256_file, youtube_at
 
 APP_DIR = Path(__file__).parent
@@ -61,7 +60,7 @@ def session_user(token: str | None) -> str | None:
         email, exp, sig = (token or "").rsplit("|", 2)
     except ValueError:
         return None
-    if not hmac.compare_digest(sig, _sign(f"{email}|{exp}")) or int(exp) < time.time():
+    if not hmac.compare_digest(sig, _sign(f"{email}|{exp}")) or int(exp) < time.time() or email not in MANAGERS:
         return None
     return email
 
@@ -80,17 +79,18 @@ async def require_login(request: Request, call_next):
 def login_page(request: Request, next: str = "/", error: str | None = None):
     return templates.TemplateResponse(request, "login.html", {
         "next": next if next.startswith("/") and not next.startswith("//") else "/", "error": error,
-        "configured": bool(MANAGER_EMAIL and MANAGER_PASSWORD)})
+        "configured": bool(MANAGERS)})
 
 
 @app.post("/login")
 def login(request: Request, email: str = Form(...), password: str = Form(...), next: str = Form("/")):
-    ok = bool(MANAGER_EMAIL and MANAGER_PASSWORD) and hmac.compare_digest(email.strip().lower(), MANAGER_EMAIL)         and hmac.compare_digest(password, MANAGER_PASSWORD)
-    if not ok:
+    email = email.strip().lower()
+    expected = MANAGERS.get(email, ("!no-such-manager!", ""))[0]
+    if not hmac.compare_digest(password.encode(), expected.encode()) or email not in MANAGERS:
         time.sleep(0.5)
         return go("/login?error=That email and password do not match.")
     resp = go(next if next.startswith("/") and not next.startswith("//") else "/")
-    resp.set_cookie(SESSION_COOKIE, make_session(MANAGER_EMAIL), max_age=12 * 3600, httponly=True,
+    resp.set_cookie(SESSION_COOKIE, make_session(email), max_age=12 * 3600, httponly=True,
                     samesite="lax", secure=request.url.scheme == "https")
     return resp
 
@@ -104,7 +104,8 @@ def logout():
 
 def page(request: Request, name: str, **ctx):
     ctx.setdefault("user", getattr(request.state, "user", None))
-    ctx.setdefault("manager_name", MANAGER_NAME)
+    user = getattr(request.state, "user", None)
+    ctx.setdefault("manager_name", MANAGERS[user][1] if user in MANAGERS else "Brand manager")
     ctx.setdefault("brand_name", db.setting("brand_name") or "Your brand")
     ctx.setdefault("billing_needed", billing.enabled() and not billing.active())
     ctx.setdefault("payment_problem", db.setting("payment_problem") == "1")
