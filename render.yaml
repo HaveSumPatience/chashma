@@ -5,7 +5,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips=*
     healthCheckPath: /healthz
     envVars:
       - key: PYTHON_VERSION
@@ -18,3 +18,9 @@ services:
         sync: false
       - key: STR_WEBHOOK_SECRET
         sync: false
+      - key: CHASHMA_MANAGER_EMAIL
+        sync: false
+      - key: CHASHMA_MANAGER_PASSWORD
+        sync: false
+      - key: CHASHMA_MONTHLY_BUDGET_INR
+        value: "300"
