@@ -6,12 +6,6 @@
   <div class="login-card">
     {% include "_logo.html" %}
     <h1>Sign in to Chashma</h1>
-    <div class="small" style="margin:6px 0 16px;padding:12px 14px;border-left:3px solid var(--accent);background:#fff7f3;border-radius:6px;line-height:1.55">
-      <div style="font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:4px">Business tool for brand marketing teams</div>
-      <div><strong>The problem:</strong> brands pay creators for sponsored videos, but nobody has time to watch every video and check it against the contract.</div>
-      <div><strong>Chashma:</strong> AI watches each video, checks every rule in the contract and points to the exact second.</div>
-      <div><strong>You decide:</strong> approve or reject, Stripe bills each AI check and sends the creator's invoice to your finance team.</div>
-    </div>
     {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
     {% if not configured %}<div class="alert near">No manager login is set on this server yet. Add CHASHMA_MANAGER_EMAIL and CHASHMA_MANAGER_PASSWORD to its environment.</div>{% endif %}
     <form class="stack" method="post" action="/login">
@@ -27,6 +21,18 @@
       <button type="button" class="ghost" style="white-space:nowrap;padding:4px 10px" data-e="{{ demo_login.email }}" data-p="{{ demo_login.password }}" onclick="var f=this.closest('.login-card').querySelector('form');f.email.value=this.dataset.e;f.password.value=this.dataset.p;f.requestSubmit()">Use it</button>
     </div>
     {% endif %}
+    <div class="small" style="margin:18px 0 14px;padding:14px 16px;border-left:3px solid var(--accent);background:#fff7f3;border-radius:6px;line-height:1.55">
+      <div style="font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:6px">Business tool for brand marketing teams</div>
+      <p style="margin:0 0 8px"><strong>The problem:</strong> brands pay creators for sponsored videos, but nobody has time to watch every video and check it against the contract.</p>
+      <p style="margin:0 0 8px"><strong>What Chashma does:</strong> AI reads the contract, watches each video, and points to the exact second where a rule is met or broken. The brand manager approves or rejects.</p>
+      <p style="margin:0 0 4px"><strong>How Stripe ties it together:</strong></p>
+      <ul style="margin:0;padding-left:18px">
+        <li><strong>Billing meters:</strong> every AI job (₹10 a contract, ₹20 a minute of video) is a tiny charge that adds up into one monthly bill.</li>
+        <li><strong>Checkout:</strong> the brand saves a card once, and can top up credit for a campaign.</li>
+        <li><strong>Usage alerts:</strong> Stripe warns the brand after 4 videos a month.</li>
+        <li><strong>Invoicing + Connect:</strong> approved videos become an invoice to the brand's finance team, paid straight to the creator.</li>
+      </ul>
+    </div>
     <p class="small muted" style="margin-bottom:0">New here? Read <a href="/how-to-use">how to use Chashma</a> first. All brands, creators and payments here are made up (Stripe test mode).</p>
   </div>
 </div>
