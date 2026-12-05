@@ -31,6 +31,8 @@ templates.env.globals["ai_mode"] = AI_MODE
 templates.env.globals["youtube_at"] = youtube_at
 templates.env.globals["read_fee"] = CONTRACT_READ_INR
 templates.env.globals["price"] = PRICE_PER_MINUTE_INR
+_brief = APP_DIR.parent / "samples" / "schweppes_brief.txt"
+templates.env.globals["sample_brief"] = _brief.read_text(encoding="utf-8") if _brief.exists() else ""
 # Demo login shown on the sign-in and How to use pages, so judges and mentors can try the app.
 templates.env.globals["demo_login"] = {"email": MANAGER_EMAIL, "password": MANAGER_PASSWORD} if MANAGER_EMAIL and MANAGER_PASSWORD else None
 

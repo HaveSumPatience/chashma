@@ -7,6 +7,8 @@
 {% if not skus %}<div class="alert near">Add a SKU first: <a href="/skus">SKUs</a>.</div>{% endif %}
 <div class="card">
 <form class="stack" method="post" action="/contracts" enctype="multipart/form-data">
+  <button type="button" class="ghost" style="float:right;padding:4px 12px;font-size:13px" onclick="fillSample(this.closest('form'), {title:'Schweppes Launch December',raw_text:SAMPLE_BRIEF})">Fill sample</button>
+  <script>var SAMPLE_BRIEF = {{ sample_brief|tojson }};</script>
   <input type="hidden" name="creator_id" value="{{ cr.id }}">
   <div class="row">
     <div><label>Title</label><input type="text" name="title" placeholder="Red Camel Zero launch, December" required></div>

@@ -45,6 +45,16 @@
     };
     setTimeout(tick, 2500);
   }
+  // "Fill sample" buttons put demo values into a form (nothing is submitted).
+  window.fillSample = function (form, data) {
+    Object.keys(data).forEach(function (k) {
+      var el = form.elements[k];
+      if (!el) return;
+      el.value = data[k];
+      el.dispatchEvent(new Event("input"));
+      el.animate && el.animate([{ background: "#fff2d6" }, { background: "#fff" }], { duration: 900 });
+    });
+  };
   // Any form whose button says data-busy, or any POST form, shows a spinner while the next page loads.
   document.querySelectorAll("form").forEach(function (f) {
     f.addEventListener("submit", function (ev) {

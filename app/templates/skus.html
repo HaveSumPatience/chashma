@@ -16,6 +16,7 @@
 <div class="card">
 <h2 style="margin-top:0">Add a SKU</h2>
 <form class="stack" method="post" action="/skus">
+  <button type="button" class="ghost" style="float:right;padding:4px 12px;font-size:13px" onclick="fillSample(this.closest('form'), {code:'SCH-TONIC-300',name:'Schweppes Indian Tonic Water 300 ml bottle',description:'Glass bottle, yellow and white label, Schweppes name in red script'})">Fill sample</button>
   <div class="row">
     <div><label>Code</label><input type="text" name="code" placeholder="RC-ZERO-330" required></div>
     <div><label>Name</label><input type="text" name="name" placeholder="Red Camel Zero 330 ml can" required></div>
