@@ -22,9 +22,5 @@ services:
         sync: false
       - key: CHASHMA_MANAGER_PASSWORD
         sync: false
-      - key: CHASHMA_MANAGER_NAME
-        sync: false
-      - key: CHASHMA_MORE_MANAGERS
-        sync: false
       - key: CHASHMA_MONTHLY_BUDGET_INR
         value: "300"
