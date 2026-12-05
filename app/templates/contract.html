@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ c.title }}{% endblock %}
-{% block head %}{% for x in videos if x.v.status in ('queued', 'checking') %}{% if loop.first %}<meta http-equiv="refresh" content="4">{% endif %}{% endfor %}{% endblock %}
+{% block watch %}{% for x in videos if x.v.status in ('queued', 'checking') %}{{ x.v.id }},{% endfor %}{% endblock %}
 {% set who_label = {'ai': 'Chashma AI', 'code': 'Automatic', 'human': 'You'} %}
 {% block content %}
 <p class="small"><a href="/creators/{{ c.creator_id }}">{{ c.creator }}</a></p>
@@ -48,14 +48,14 @@
 {% else %}
 <div class="card">
   <p>{{ terms.summary }}</p>
-  <p class="small muted">Chashma read the contract and made this checklist. Fix anything it got wrong, add what it missed, then lock it.</p>
+  <p class="small muted">{% if terms.conditions %}Chashma read the contract and made this checklist. Fix anything it got wrong, add what it missed, then lock it.{% else %}Type each thing the video must do (or must not do), one per row, and pick who checks it. Save, add more if needed, then lock it.{% endif %}</p>
   <form method="post" action="/contracts/{{ c.id }}/terms" class="stack">
     <div class="row">
       <div><label>Videos required</label><input type="number" name="videos_required" min="1" value="{{ terms.videos_required }}"></div>
       <div><label>Fee per approved video (₹)</label><input type="number" name="fee_per_video_inr" min="0" value="{{ terms.fee_per_video_inr or '' }}"></div>
       <div><label>Deadline</label><input type="text" name="deadline" placeholder="YYYY-MM-DD" value="{{ terms.deadline or '' }}"></div>
     </div>
-    {% set rows = terms.conditions|length + 1 %}
+    {% set rows = terms.conditions|length + (5 if not terms.conditions else 2) %}
     <input type="hidden" name="n" value="{{ rows }}">
     <table style="margin-top:14px">
       <tr><th>What the video must do</th><th style="width:190px">Who checks it</th><th style="width:110px">Min. seconds</th><th style="width:60px">Remove</th></tr>
@@ -73,7 +73,7 @@
       {% endfor %}
       {% for j in range(terms.conditions|length, rows) %}
       <tr>
-        <td><input type="text" name="desc_{{ j }}" placeholder="Add a new condition here (optional), e.g. Shows the can for at least 5 seconds"></td>
+        <td><input type="text" name="desc_{{ j }}" placeholder="Add a condition, e.g. The Schweppes bottle is clearly visible for at least 5 seconds"></td>
         <td><select name="who_{{ j }}"><option value="ai">Chashma AI</option><option value="code">Automatic (length)</option><option value="human">You</option></select></td>
         <td><input type="number" step="1" min="0" name="secs_{{ j }}"></td><td></td>
       </tr>

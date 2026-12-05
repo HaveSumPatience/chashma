@@ -214,4 +214,6 @@ def month_contract_reads() -> int:
 
 def month_spend_inr() -> float:
     from .config import CONTRACT_READ_INR, PRICE_PER_MINUTE_INR
-    return round(month_seconds() * PRICE_PER_MINUTE_INR / 60 + month_contract_reads() * CONTRACT_READ_INR, 2)
+    import math
+    # Same sum Stripe bills: the month's seconds rounded up to a whole minute once, plus each contract read.
+    return float(math.ceil(month_seconds() / 60) * PRICE_PER_MINUTE_INR + month_contract_reads() * CONTRACT_READ_INR)

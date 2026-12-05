@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Home{% endblock %}
-{% block head %}{% if checking %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block watch %}{% for v in checking %}{{ v.id }},{% endfor %}{% endblock %}
 {% block content %}
 <h1>{{ brand_name }} creator programme</h1>
 <p class="sub">Every sponsored video checked against its locked contract. The AI points to the second; you make the call.</p>
@@ -21,7 +21,7 @@
 <div class="card scanning"><table>
   <tr><th>Video</th><th>Creator</th><th>Status</th></tr>
   {% for v in checking %}
-  <tr><td><a href="/videos/{{ v.id }}">{{ v.filename }}</a></td><td>{{ v.creator }}</td><td><span class="pill {{ v.status }}">{{ v.status }}</span></td></tr>
+  <tr><td><a href="/videos/{{ v.id }}">{{ v.filename }}</a></td><td>{{ v.creator }}</td><td><span class="pill {{ v.status }}" data-status="{{ v.id }}" data-value="{{ v.status }}">{{ 'in line' if v.status == 'queued' else v.status }}</span></td></tr>
   {% endfor %}
 </table></div>
 {% endif %}

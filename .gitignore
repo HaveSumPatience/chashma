@@ -11,3 +11,6 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+
+# sample videos stay on this laptop (they show real people)
+samples/*.mp4

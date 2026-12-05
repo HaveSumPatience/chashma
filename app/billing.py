@@ -418,7 +418,7 @@ FRIENDLY = {
     "checkout.session.completed": "Checkout completed",
     "invoice.paid": "Invoice paid",
     "invoice.payment_action_required": "Monthly bill ready: waiting for your approval",
-    "invoice.payment_failed": "Payment failed",
+    "invoice.payment_failed": "Card payment attempt",
     "billing.alert.triggered": "Monthly budget reached (Stripe usage alert)",
 }
 WEBHOOK_EVENTS = list(FRIENDLY)
@@ -454,14 +454,31 @@ def handle_webhook(payload: bytes, sig: str) -> tuple[int, str]:
     elif event.type == "invoice.payment_action_required":
         note = f"₹{obj['amount_due'] / 100:,.2f}: approve it on the Billing page"
     elif event.type == "invoice.payment_failed":
-        note = f"₹{obj['amount_due'] / 100:,.2f} could not be charged"
-        db.set_setting("payment_problem", "1")
+        if _waiting_for_approval(obj["id"]):
+            # Indian cards: Stripe reports "the bank wants the brand to approve" as a failed attempt too.
+            # That is not a failure; invoice.payment_action_required covers it.
+            note = f"₹{obj['amount_due'] / 100:,.2f}: waiting for your approval (not a failure)"
+        else:
+            note = f"₹{obj['amount_due'] / 100:,.2f} could not be charged"
+            db.set_setting("payment_problem", "1")
     elif event.type == "billing.alert.triggered":
         alert = obj.get("alert") or {}
         note = alert.get("title") or "Usage alert"
     db.run("INSERT OR IGNORE INTO webhook_events(id, type, note, created_at) VALUES (?,?,?,?)",
            (event.id, event.type, note, db.now()))
     return 200, "ok"
+
+
+def _waiting_for_approval(invoice_id: str) -> bool:
+    """True when the invoice's payment only needs the cardholder's 3D Secure approval."""
+    try:
+        for p in stripe.InvoicePayment.list(invoice=invoice_id, limit=5).data:
+            pi = (p.payment.to_dict() or {}).get("payment_intent")
+            if pi and stripe.PaymentIntent.retrieve(pi if isinstance(pi, str) else pi["id"]).status == "requires_action":
+                return True
+    except stripe.StripeError as e:
+        log.warning("could not read payment for %s: %s", invoice_id, e)
+    return False
 
 
 def recent_events(limit: int = 20) -> list[dict]:

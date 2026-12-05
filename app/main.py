@@ -250,7 +250,16 @@ def new_contract(request: Request, creator_id: int):
 
 @app.post("/contracts")
 async def create_contract(request: Request, creator_id: int = Form(...), sku_id: int = Form(...),
-                          title: str = Form(...), raw_text: str = Form(""), pdf: UploadFile | None = None):
+                          title: str = Form(...), raw_text: str = Form(""), pdf: UploadFile | None = None,
+                          mode: str = Form("ai")):
+    if mode == "manual":
+        # The manager writes the checklist themselves: no AI call, so no charge.
+        terms = ai.ContractTerms(summary="Checklist written by hand by the brand manager (no AI used, no charge).",
+                                 videos_required=1, conditions=[])
+        cid = db.run("INSERT INTO contracts(creator_id, sku_id, title, raw_text, terms_json, created_at) VALUES (?,?,?,?,?,?)",
+                     (creator_id, sku_id, title.strip(), raw_text.strip() or "(written by hand)",
+                      terms.model_dump_json(indent=2), db.now()))
+        return go(f"/contracts/{cid}")
     pdf_bytes = None
     if pdf is not None and pdf.filename:
         pdf_bytes = await pdf.read()
@@ -340,6 +349,8 @@ async def edit_terms(request: Request, cid: int):
 @app.post("/contracts/{cid}/lock")
 def lock_contract(cid: int):
     c = db.one("SELECT * FROM contracts WHERE id = ?", (cid,))
+    if c["status"] != "locked" and not json.loads(c["terms_json"])["conditions"]:
+        return go(f"/contracts/{cid}?error=Add at least one condition before locking.")
     if c["status"] != "locked":
         h = contract_hash(c["raw_text"], c["terms_json"])
         db.run("UPDATE contracts SET status = 'locked', content_hash = ?, locked_at = ? WHERE id = ?", (h, db.now(), cid))
@@ -399,7 +410,9 @@ def batch_plan(bid: int) -> dict:
         total += cost
         rows.append({"v": v, "seconds": seconds, "cost": cost, "reused": bool(already), "fits": fits})
     total, running = round(total, 2), round(running, 2)
-    after = round(spent + total, 2)
+    new_secs = sum(r["seconds"] for r in rows)
+    after = float(math.ceil((db.month_seconds() + new_secs) / 60) * PRICE_PER_MINUTE_INR
+                  + db.month_contract_reads() * CONTRACT_READ_INR)
     level = "ok" if after <= budget * 0.8 else ("near" if after <= budget else "over")
     return {"b": b, "c": c, "rows": rows, "total": total, "budget": budget, "spent": spent,
             "remaining": remaining, "after": after, "level": level,
@@ -686,6 +699,16 @@ async def stripe_webhook(request: Request):
     from fastapi.responses import PlainTextResponse
     code, msg = billing.handle_webhook(await request.body(), request.headers.get("stripe-signature", ""))
     return PlainTextResponse(msg, status_code=code)
+
+
+@app.get("/status/videos")
+def video_statuses(ids: str = ""):
+    out = {}
+    for i in [int(x) for x in ids.split(",") if x.strip().isdigit()][:50]:
+        v = db.one("SELECT status FROM videos WHERE id = ?", (i,))
+        if v:
+            out[str(i)] = v["status"]
+    return out
 
 
 @app.get("/how-to-use", response_class=HTMLResponse)

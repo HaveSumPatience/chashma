@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ v.filename }}{% endblock %}
-{% block head %}{% if v.status in ('queued', 'checking') %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block watch %}{% if v.status in ('queued', 'checking') %}{{ v.id }}{% endif %}{% endblock %}
 {% block content %}
 <p class="small"><a href="/creators/{{ c.creator_id }}">{{ c.creator }}</a> · <a href="/contracts/{{ c.id }}">{{ c.title }}</a></p>
 <h1>{{ v.filename }}
@@ -11,7 +11,7 @@
   {% if r and r.reused %} · <span class="pill ok">same file checked before: answer reused, not billed</span>{% endif %}</p>
 
 {% if v.status == 'failed' %}<div class="alert error">The check failed: {{ v.error }}</div>{% endif %}
-{% if v.status in ('queued', 'checking') %}<div class="alert near shimmer">Checking now: Chashma is watching the video against each condition. This page refreshes by itself.</div>{% endif %}
+{% if v.status in ('queued', 'checking') %}<div class="alert near shimmer">Checking now: Chashma is watching the video against each condition. The results appear here by themselves.</div>{% endif %}
 
 <div class="review">
   <div class="player{% if v.status in ('queued', 'checking') %} scanning{% endif %}">

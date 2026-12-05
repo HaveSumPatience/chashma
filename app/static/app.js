@@ -24,6 +24,27 @@
       requestAnimationFrame(step);
     });
   }
+  // Videos being checked: ask the server quietly, and reload only once a check finishes.
+  var watch = (document.body.dataset.watch || "").split(",").filter(Boolean);
+  if (watch.length) {
+    var tick = function () {
+      fetch("/status/videos?ids=" + watch.join(","), { cache: "no-store" }).then(function (r) { return r.json(); })
+        .then(function (s) {
+          var busy = watch.filter(function (id) { return s[id] === "queued" || s[id] === "checking"; });
+          var changed = watch.some(function (id) { return document.querySelector('[data-status="' + id + '"]') && document.querySelector('[data-status="' + id + '"]').dataset.value !== s[id]; });
+          if (busy.length < watch.length) { location.reload(); return; }
+          if (changed) {
+            watch.forEach(function (id) {
+              document.querySelectorAll('[data-status="' + id + '"]').forEach(function (el) {
+                el.dataset.value = s[id]; el.className = "pill " + s[id]; el.textContent = s[id] === "checking" ? "checking" : "in line";
+              });
+            });
+          }
+          setTimeout(tick, 2500);
+        }).catch(function () { setTimeout(tick, 5000); });
+    };
+    setTimeout(tick, 2500);
+  }
   // Any form whose button says data-busy, or any POST form, shows a spinner while the next page loads.
   document.querySelectorAll("form").forEach(function (f) {
     f.addEventListener("submit", function (ev) {
