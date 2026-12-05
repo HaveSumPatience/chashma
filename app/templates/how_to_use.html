@@ -19,6 +19,17 @@
   </ol>
 </div>
 
+<h2>How a creator gets paid (Stripe Connect)</h2>
+<div class="card">
+  <ol class="steps">
+    <li><strong>Add the creator</strong> on the Creators page.</li>
+    <li><strong>Connect them to Stripe.</strong> On the creator's page, click <em>Connect creator to Stripe</em> (or just send their first invoice: Chashma connects them automatically). They get their own Stripe account; Chashma only stores its id.</li>
+    <li><strong>Approve their videos</strong>, then on <strong>Payouts</strong> send the invoice to finance. The invoice carries the creator's account as the destination of the payment.</li>
+    <li><strong>Finance pays</strong> and Stripe forwards the money straight to the creator's account. Chashma never holds it. If finance pays the creator by bank transfer instead, click <em>Paid by bank transfer</em>.</li>
+  </ol>
+  <p class="small muted" style="margin:8px 0 0"><strong>In real life</strong> the creator gets an invite link and finishes Stripe's own sign-up once (ID check, bank account, PAN or GST, tax forms), and Stripe tells Chashma when they are ready to be paid. <strong>In this demo</strong> that sign-up is skipped: Indian test accounts cannot complete it, so Chashma creates a ready-made test account in one click.</p>
+</div>
+
 <h2>Where the money goes</h2>
 <div class="card">
 <svg class="flow" viewBox="0 0 960 420" role="img" aria-label="Money flow between brand, Chashma, Stripe, finance and creator">

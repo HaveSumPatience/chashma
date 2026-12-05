@@ -5,12 +5,12 @@
 <p class="sub">{{ cr.platform }} · {{ cr.country }}{% if cr.followers %} · {{ "{:,}".format(cr.followers) }} followers{% endif %}</p>
 
 {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
-{% if onboarded %}<div class="alert ok">Back from Stripe. Once Stripe finishes its checks, invoice payments go straight to {{ cr.name }}.</div>{% endif %}
+{% if connected %}<div class="alert ok">{{ cr.name }} now has a Stripe account. Finance's payments on their invoices go straight there.</div>{% endif %}
 {% if enabled %}
-<div class="card row">
-  <div><strong>Where this creator gets paid</strong>
-    <div class="small muted">{% if cr.stripe_account_id %}Their own Stripe account ({{ cr.stripe_account_id }}): {{ 'ready for payments' if acct_status == 'ready' else 'set up, the creator still needs to finish Stripe sign-up' }}. Finance's payments on their invoices go straight there, never to Chashma.{% else %}Not connected yet. When you send their first invoice, Chashma creates a Stripe account for them (Stripe Connect) so finance pays them directly.{% endif %}</div></div>
-  <form method="post" action="/creators/{{ cr.id }}/stripe" style="flex:0"><button class="ghost" style="white-space:nowrap">{{ 'Open creator Stripe sign-up' if cr.stripe_account_id else 'Connect creator to Stripe' }}</button></form>
+<div class="card" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+  <div style="flex:1;min-width:260px"><strong>Where this creator gets paid</strong>
+    <div class="small muted">{% if cr.stripe_account_id %}<span class="pill ok">connected</span> Their own Stripe account <span class="hash">{{ cr.stripe_account_id }}</span> (test account). Finance's payments on their invoices go straight there, never to Chashma.{% else %}Not connected yet. Connect them, or Chashma does it automatically with their first invoice (Stripe Connect), so finance pays them directly.{% endif %}</div></div>
+  {% if not cr.stripe_account_id %}<form method="post" action="/creators/{{ cr.id }}/stripe" style="flex:0 0 auto;margin:0"><button class="ghost" style="white-space:nowrap" data-busy="Connecting…">Connect creator to Stripe</button></form>{% endif %}
 </div>
 {% endif %}
 
