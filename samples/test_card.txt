@@ -1,0 +1,15 @@
+STRIPE TEST CARD (sandbox only, no real money)
+
+Card number:  4000 0035 6000 0008   (Stripe's India test card, Visa)
+Expiry:       any future date, e.g. 12/34
+CVC:          any 3 digits, e.g. 123
+Name:         anything
+
+On the bank approval page that follows (3D Secure), click "Complete".
+
+Where it is used in Chashma:
+- Billing > Save a card with Stripe (nothing is charged that day)
+- Billing > Top up credit
+- Billing > "Approve and pay" on the monthly bill
+
+International cards such as 4242 4242 4242 4242 are refused by this Indian test account.
