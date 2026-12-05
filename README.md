@@ -6,8 +6,8 @@ Built solo for **Make it Count** (Stripe x The Product Folks), Chennai, 5 Decemb
 
 ## What it does
 
-1. The brand manager adds products (SKUs) and creator profiles.
-2. They attach a contract or brief to a creator and a SKU. Claude turns it into a checklist: "can visible for 5 s", "#ad on screen in the first 5 s", "no health claims", and so on. The manager edits it in plain form fields, then **locks** it (SHA-256 fingerprint; a locked checklist never changes).
+1. The brand manager signs in and adds products (SKUs) and creator profiles.
+2. They attach a contract or brief to a creator and a SKU. Claude turns it into a checklist (a small flat charge per read): "can visible for 5 s", "#ad on screen in the first 5 s", "no health claims", and so on. The manager edits it in plain form fields, then **locks** it (SHA-256 fingerprint; a locked checklist never changes).
 3. They upload the creator's videos. **Before anything is checked**, Chashma adds up the minutes and shows the cost against the monthly budget. If it does not fit, it says so and offers to check only what fits.
 4. Chashma samples frames, and Claude checks each condition: met, not met, or "needs you", with the exact seconds and a 2 to 3 line explanation. Spoken words go to the manager (no audio yet).
 5. The manager clicks a time to jump the video there, overrides anything they disagree with, and approves or rejects. **The AI never makes the final call.**
@@ -19,6 +19,7 @@ Stripe's micro-transactions pattern: many small charges add up and the card is c
 
 | Need | Stripe feature |
 |---|---|
+| Charge for each AI contract read | A second **Billing Meter** (count) + metered price (INR 10 per read) on the same plan, so it lands on the same monthly bill |
 | Charge per minute of video checked | **Billing Meter** summing seconds + **metered recurring price** (INR 20 per minute; the month's total is divided by 60 and rounded up once), one **meter event** per checked video with a stored unique identifier |
 | Top up | **Checkout** (payment mode); each top-up becomes a **Billing credit grant** that pays the monthly bill before the card |
 | Creator fees | **Invoicing**: one invoice per creator to the brand's finance team (line per approved video, PO number, due in 30 days); "paid by bank transfer" marks it paid. Sandbox demo: at launch this goes through **Stripe Connect**, straight to the creator |
@@ -40,11 +41,11 @@ copy .env.example .env   # then put your own test keys in .env
 .\run_local.ps1 -RealAI  # real Claude checks (uses API credit)
 ```
 
-The script starts the Stripe webhook listener and the app, then opens http://localhost:8000.
+The script starts the Stripe webhook listener and the app, then opens http://localhost:8000. Sign in with the demo login in `.env.example` (set your own in `.env`). The app also has a public **How to use** page at `/how-to-use`.
 
 ## Deploy on Render
 
-`render.yaml` is a Render blueprint. Create the service from this repo, type `STR_TEST_KEY`, `ANT_TEST_KEY` and `STR_WEBHOOK_SECRET` into Render, and add a Stripe webhook endpoint pointing at `https://<your-service>.onrender.com/stripe/webhook`. The free plan resets its disk on each restart, so data there is temporary.
+`render.yaml` is a Render blueprint. Create the service from this repo, type `STR_TEST_KEY`, `ANT_TEST_KEY`, `STR_WEBHOOK_SECRET`, `CHASHMA_MANAGER_EMAIL` and `CHASHMA_MANAGER_PASSWORD` into Render, and add a Stripe webhook endpoint pointing at `https://<your-service>.onrender.com/stripe/webhook`. The free plan resets its disk on each restart, so data there is temporary.
 
 ## Code map
 

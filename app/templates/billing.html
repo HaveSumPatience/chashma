@@ -2,7 +2,7 @@
 {% block title %}Billing{% endblock %}
 {% block content %}
 <h1>Billing</h1>
-<p class="sub">Pay as you go, measured by the second: {{ price|inr }} per minute of video checked. All checks in a month add up to one bill (the month's total is rounded up to the next minute once), paid from your credit first and then your saved card. Payments are handled by Stripe.</p>
+<p class="sub">Pay as you go: {{ read_fee|inr }} each time the AI reads a contract, and {{ price|inr }} per minute of video checked, measured by the second. All charges in a month add up to one bill (the month's total is rounded up to the next minute once), paid from your credit first and then your saved card. Payments are handled by Stripe.</p>
 {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
 {% if welcome %}<div class="alert ok">Card saved. Your plan is active and videos can be checked. Nothing was charged today.</div>{% endif %}
 {% if cancelled %}<div class="alert near">No card was saved. You can try again whenever you are ready.</div>{% endif %}
@@ -30,6 +30,7 @@
 {% endif %}
 <div class="grid">
   <div class="card stat"><div class="n">{{ seconds_month|t }}</div><div class="l">of video checked this month (billed as {{ billed_minutes }} min)</div></div>
+  <div class="card stat"><div class="n">{{ reads_month }}</div><div class="l">contracts read by AI this month ({{ (reads_month * read_fee)|inr }})</div></div>
   <div class="card stat">
     <div class="n">{% if info.upcoming %}₹{{ "{:,.2f}".format(info.upcoming.subtotal) }}{% else %}…{% endif %}</div>
     <div class="l">this month's bill so far, as counted by Stripe{% if info.upcoming and info.upcoming.credit_used %} (₹{{ "{:,.2f}".format(info.upcoming.credit_used) }} from credit, ₹{{ "{:,.2f}".format(info.upcoming.due) }} by card){% endif %}</div>
@@ -47,17 +48,17 @@
   <p class="small muted">Stripe counts every video checked and alerts you after {{ alert_videos }} videos in a month. Chashma also warns you before checking anything that would pass your {{ budget|inr }} budget. <a href="/settings">Change in Settings</a>.</p>
 </div>
 
-<h2>Charges, one per video check</h2>
-<p class="small muted">Every check is a small charge. Stripe adds up a month of them into one bill and charges your card once.</p>
+<h2>Charges: every AI job is a small charge</h2>
+<p class="small muted">Two kinds of micro-transaction, each counted by its own Stripe meter: video checks ({{ price|inr }} a minute, by the second) and contract reading ({{ read_fee|inr }} each time the AI turns a contract into a checklist). Stripe adds up the month into one bill and charges your card once.</p>
 <div class="card">
 <table>
-  <tr><th>When (UTC)</th><th>Creator</th><th>SKU</th><th>Video</th><th>Length</th><th>Amount</th><th>Sent to Stripe</th></tr>
+  <tr><th>When (UTC)</th><th>What</th><th>Creator</th><th>SKU</th><th>Item</th><th>Length</th><th>Amount</th><th>Sent to Stripe</th></tr>
   {% for u in charges %}
-  <tr><td class="small">{{ u.created_at.replace('T', ' ')[:16] }}</td><td>{{ u.creator }}</td><td>{{ u.sku }}</td>
-      <td><a href="/videos/{{ u.video_id }}">{{ u.filename }}</a></td><td>{{ (u.seconds or u.minutes * 60)|t }}</td><td>₹{{ "{:,.2f}".format(u.amount_inr) }}</td>
-      <td>{% if u.stripe_status == 'sent' %}<span class="pill ok">recorded</span>{% else %}<span class="pill near">sending</span>{% endif %}</td></tr>
+  <tr class="appear"><td class="small">{{ u.when.replace('T', ' ')[:16] }}</td><td><span class="pill {{ 'locked' if u.length is none else 'checked' }}">{{ u.what }}</span></td><td>{{ u.creator }}</td><td>{{ u.sku }}</td>
+      <td><a href="{{ u.href }}">{{ u.item }}</a></td><td>{{ u.length|t if u.length is not none else '' }}</td><td>₹{{ "{:,.2f}".format(u.amount) }}</td>
+      <td>{% if u.status == 'sent' %}<span class="pill ok">recorded</span>{% else %}<span class="pill near">sending</span>{% endif %}</td></tr>
   {% else %}
-  <tr><td colspan="7" class="muted">No checks yet.</td></tr>
+  <tr><td colspan="8" class="muted">No charges yet.</td></tr>
   {% endfor %}
 </table>
 </div>

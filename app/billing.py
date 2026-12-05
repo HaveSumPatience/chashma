@@ -9,6 +9,8 @@ This follows Stripe's micro-transactions pattern ("let small purchases add up an
   that pays the monthly bill before the card is charged
 - alerts: a second meter counts videos checked; a Stripe usage alert fires after N videos a month
   (default 4; billing.alert.triggered webhook)
+- contract reading: a third meter counts each time Claude reads a contract (flat INR fee per read,
+  a second metered price on the same plan, so it lands on the same monthly bill)
 - creator fees: a Stripe invoice to the brand's finance team for each creator's approved videos
   (sandbox demo; at launch the fee goes straight to the creator through Stripe Connect)
 - at period end Stripe totals the seconds into one invoice, applies credits, and charges the card
@@ -25,7 +27,7 @@ import uuid
 import stripe
 
 from . import db
-from .config import PRICE_PER_MINUTE_INR, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
+from .config import CONTRACT_READ_INR, PRICE_PER_MINUTE_INR, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
 
 log = logging.getLogger("chashma.billing")
 stripe.api_key = STRIPE_SECRET_KEY
@@ -34,6 +36,9 @@ METER_EVENT = "chashma_video_seconds"
 PRICE_LOOKUP = f"chashma_seconds_inr_{PRICE_PER_MINUTE_INR}_per_min"
 CREDIT_PACKS = [500, 1000, 2000]
 COUNT_EVENT = "chashma_video_checks"
+READ_EVENT = "chashma_contract_reads"
+READ_LOOKUP = f"chashma_contract_read_inr_{CONTRACT_READ_INR}"
+PLAN_KEY = f"{PRICE_LOOKUP}+{READ_LOOKUP}"
 _catalog: dict = {}
 
 
@@ -76,7 +81,22 @@ def catalog() -> dict:
             display_name="Videos checked", event_name=COUNT_EVENT, default_aggregation={"formula": "count"},
             customer_mapping={"type": "by_id", "event_payload_key": "stripe_customer_id"},
         )
-    _catalog.update(meter_id=meter.id, price_id=price.id, count_meter_id=counter.id)
+    reads = next((m for m in stripe.billing.Meter.list(status="active", limit=100).auto_paging_iter()
+                  if m.event_name == READ_EVENT), None)
+    if reads is None:
+        reads = stripe.billing.Meter.create(
+            display_name="Contracts read by AI", event_name=READ_EVENT, default_aggregation={"formula": "count"},
+            customer_mapping={"type": "by_id", "event_payload_key": "stripe_customer_id"},
+        )
+    rprices = stripe.Price.list(lookup_keys=[READ_LOOKUP], active=True, limit=1).data
+    read_price = rprices[0] if rprices else stripe.Price.create(
+        currency="inr", unit_amount=CONTRACT_READ_INR * 100, billing_scheme="per_unit",
+        recurring={"interval": "month", "usage_type": "metered", "meter": reads.id},
+        product_data={"name": "Chashma contract reading (AI turns a contract into a checklist)"},
+        lookup_key=READ_LOOKUP, nickname=f"INR {CONTRACT_READ_INR} per contract read",
+    )
+    _catalog.update(meter_id=meter.id, price_id=price.id, count_meter_id=counter.id,
+                    read_meter_id=reads.id, read_price_id=read_price.id)
     return _catalog
 
 
@@ -107,7 +127,7 @@ def start_checkout(brand_name: str, email: str, base_url: str) -> str:
     session = stripe.checkout.Session.create(
         mode="subscription",
         customer=cus_id,
-        line_items=[{"price": cat["price_id"]}],
+        line_items=[{"price": cat["price_id"]}, {"price": cat["read_price_id"]}],
         success_url=f"{base_url}billing/done?session_id={{CHECKOUT_SESSION_ID}}",
         cancel_url=f"{base_url}billing?cancelled=1",
         metadata={"app": "chashma"},
@@ -135,13 +155,15 @@ def finish_checkout(session_id: str) -> bool:
 def ensure_current_price():
     """A plan started before per-second billing gets the per-second price added (old usage still bills)."""
     sub_id = db.setting("stripe_subscription_id")
-    if not sub_id or db.setting("price_checked") == PRICE_LOOKUP:
+    if not sub_id or db.setting("price_checked") == PLAN_KEY:
         return
     try:
         sub = stripe.Subscription.retrieve(sub_id)
-        if all(item.price.id != catalog()["price_id"] for item in sub["items"].data):
-            stripe.Subscription.modify(sub_id, items=[{"price": catalog()["price_id"]}], proration_behavior="none")
-        db.set_setting("price_checked", PRICE_LOOKUP)
+        have = {item.price.id for item in sub["items"].data}
+        add = [{"price": catalog()[k]} for k in ("price_id", "read_price_id") if catalog()[k] not in have]
+        if add:
+            stripe.Subscription.modify(sub_id, items=add, proration_behavior="none")
+        db.set_setting("price_checked", PLAN_KEY)
         sync_alert()
     except stripe.StripeError as e:
         log.warning("could not update plan price: %s", e)
@@ -260,9 +282,29 @@ def report_usage(video_id: int):
         db.run("UPDATE usage SET stripe_status = 'error' WHERE video_id = ?", (video_id,))
 
 
+def report_contract_read(read_id: int):
+    """One meter event per AI contract read (flat fee). Never raises."""
+    r = db.one("SELECT * FROM contract_reads WHERE id = ?", (read_id,))
+    cus = db.setting("stripe_customer_id")
+    if not r or r["stripe_status"] == "sent" or not enabled() or not cus or not active():
+        return
+    ensure_current_price()
+    ident = r["meter_identifier"] or f"chashma-read-{uuid.uuid4().hex}"
+    db.run("UPDATE contract_reads SET meter_identifier = ? WHERE id = ?", (ident, read_id))
+    try:
+        stripe.billing.MeterEvent.create(event_name=READ_EVENT, payload={"stripe_customer_id": cus},
+                                         identifier=ident, timestamp=int(time.time()))
+        db.run("UPDATE contract_reads SET stripe_status = 'sent' WHERE id = ?", (read_id,))
+    except stripe.StripeError as e:
+        log.warning("contract read event failed for %s: %s", read_id, e)
+        db.run("UPDATE contract_reads SET stripe_status = 'error' WHERE id = ?", (read_id,))
+
+
 def flush_pending():
     for row in db.q("SELECT video_id FROM usage WHERE stripe_status IN ('pending', 'error')"):
         report_usage(row["video_id"])
+    for row in db.q("SELECT id FROM contract_reads WHERE stripe_status IN ('pending', 'error')"):
+        report_contract_read(row["id"])
 
 
 def summary() -> dict:

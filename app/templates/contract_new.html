@@ -17,7 +17,7 @@
   <textarea name="raw_text" style="min-height:260px" placeholder="Paste the contract here"></textarea>
   <label>Or a PDF</label>
   <input type="file" name="pdf" accept="application/pdf">
-  <p><button>Read contract</button> <span class="muted small">Takes about 20 seconds.</span></p>
+  <p><button data-busy="Reading the contract…">Read contract</button> <span class="muted small">Takes about 20 seconds. Costs {{ read_fee|inr }}, added to this month's bill.</span></p>
 </form>
 </div>
 {% endblock %}

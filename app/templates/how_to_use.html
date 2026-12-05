@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}How to use{% endblock %}
+{% block content %}
+<h1>How to use Chashma</h1>
+<p class="sub">Chashma checks sponsored creator videos against the contract. Claude points to the exact second where each condition is met or broken; the brand manager makes the final call. Every AI job is a small charge, and Stripe adds them up into one monthly bill.</p>
+
+<div class="card">
+  <h2 style="margin-top:0">Try it in 5 minutes</h2>
+  <ol class="steps">
+    <li><strong>Sign in</strong> with the brand manager login you were given.</li>
+    <li><strong>Billing → Save a card with Stripe.</strong> Use Stripe's India test card <kbd>4000 0035 6000 0008</kbd>, any future date, any CVC, and approve the test 3D Secure page. Nothing is charged today.</li>
+    <li><strong>SKUs → add the product</strong>, for example <kbd>SCH-TONIC-300</kbd> Schweppes Indian Tonic Water 300 ml can.</li>
+    <li><strong>Creators → add a creator</strong>, then <strong>New contract</strong>. Paste a brief (there is a sample in <code>samples/schweppes_brief.txt</code> in the repo) and click <em>Read contract</em>. Claude turns it into a checklist. <span class="muted">Charge: {{ read_fee|inr }}.</span></li>
+    <li><strong>Edit the checklist</strong> in plain fields if needed, then <strong>Lock</strong> it. A locked checklist gets a fingerprint and never changes, so every video is judged by the same rules.</li>
+    <li><strong>Upload the creator's videos.</strong> Before anything runs, Chashma shows the cost by the second against your monthly budget. Confirm. <span class="muted">Charge: {{ price|inr }} a minute, counted by the second.</span></li>
+    <li><strong>Open a checked video.</strong> Each condition says met, not met or needs you, with a 2 to 3 line reason. Click a time to jump the video there. Override anything you disagree with, then <strong>Approve</strong> or <strong>Reject</strong>. The AI never decides.</li>
+    <li><strong>Payouts → Send invoice to finance.</strong> Approved videos become one Stripe invoice to the brand's accounts payable team, with a PO number. When finance pays by bank transfer, click <em>Paid by bank transfer</em>.</li>
+    <li><strong>Billing → Close this month now</strong> (demo shortcut). Stripe totals every contract read and video check into one bill, takes your top-up credit first, then the card.</li>
+  </ol>
+</div>
+
+<h2>Where the money goes</h2>
+<div class="card">
+<svg class="flow" viewBox="0 0 960 420" role="img" aria-label="Money flow between brand, Chashma, Stripe, finance and creator">
+  <g class="box"><rect x="20" y="40" width="220" height="92" rx="12"/><text class="t" x="36" y="68">Brand manager</text><text class="s" x="36" y="90">reads contracts, checks videos,</text><text class="s" x="36" y="108">approves or rejects</text></g>
+  <g class="box stripe"><rect x="370" y="20" width="230" height="132" rx="12"/><text class="t" x="386" y="48">Stripe Billing</text><text class="s" x="386" y="70">meter 1: contract reads ({{ read_fee|inr }} each)</text><text class="s" x="386" y="88">meter 2: video seconds ({{ price|inr }}/min)</text><text class="s" x="386" y="106">meter 3: videos counted (alert at N)</text><text class="s" x="386" y="130">one invoice a month, credit first</text></g>
+  <g class="box money"><rect x="720" y="40" width="220" height="92" rx="12"/><text class="t" x="736" y="68">Chashma</text><text class="s" x="736" y="90">earns from every AI job,</text><text class="s" x="736" y="108">paid once a month</text></g>
+  <g class="box"><rect x="20" y="268" width="220" height="92" rx="12"/><text class="t" x="36" y="296">Brand finance (AP)</text><text class="s" x="36" y="318">receives a Stripe invoice</text><text class="s" x="36" y="336">per creator, with a PO number</text></g>
+  <g class="box stripe"><rect x="370" y="268" width="230" height="92" rx="12"/><text class="t" x="386" y="296">Stripe Invoicing</text><text class="s" x="386" y="318">a line per approved video,</text><text class="s" x="386" y="336">due in 30 days, tracked to paid</text></g>
+  <g class="box money"><rect x="720" y="268" width="220" height="92" rx="12"/><text class="t" x="736" y="296">Creator</text><text class="s" x="736" y="318">paid per approved video,</text><text class="s" x="736" y="336">sees status on their own page</text></g>
+  <path class="wire" d="M240 86 H370"/><text class="lbl" x="252" y="78">many tiny charges</text>
+  <path class="wire" d="M600 86 H720"/><text class="lbl" x="612" y="78">1 card charge</text>
+  <path class="wire" d="M130 132 V268"/><text class="lbl" x="140" y="204">approve video</text><text class="lbl" x="140" y="220">= invoice finance</text>
+  <path class="wire" d="M240 314 H370"/><text class="lbl" x="262" y="306">finance pays</text>
+  <path class="wire later" d="M600 314 H720"/><text class="lbl" x="606" y="306" style="fill:#6b6a65">at launch: Connect</text>
+  <path class="wire" d="M240 112 C300 180 330 200 370 120" style="opacity:.5"/><text class="lbl" x="250" y="170" style="opacity:.8">top-up = credit grant</text>
+</svg>
+<p class="small muted" style="margin:6px 0 0"><strong>Today (sandbox):</strong> the creator invoice is paid into Chashma's own Stripe account, standing in for the creator. <strong>At launch:</strong> each creator connects a Stripe account (Stripe Connect), finance's payment lands straight with the creator, and Chashma never holds creator money.</p>
+</div>
+
+<h2>Stripe pieces used</h2>
+<div class="card"><table>
+  <tr><th>Need</th><th>Stripe feature</th></tr>
+  <tr><td>Save the brand's card once, charge nothing today</td><td>Checkout (subscription mode)</td></tr>
+  <tr><td>Charge for each AI contract read</td><td>Billing Meter (count) + metered price, {{ read_fee|inr }} per read</td></tr>
+  <tr><td>Charge for video checked, by the second</td><td>Billing Meter (sum of seconds) + metered price, {{ price|inr }}/min, month total rounded up once</td></tr>
+  <tr><td>One bill a month for all of it</td><td>Subscription invoice with both metered prices</td></tr>
+  <tr><td>Prepay a campaign budget</td><td>Checkout (payment mode) + Billing credit grants</td></tr>
+  <tr><td>Warn after N videos a month</td><td>Count meter + usage alert (billing.alert.triggered)</td></tr>
+  <tr><td>Pay creators per approved video</td><td>Invoicing to the brand's finance team (Connect at launch)</td></tr>
+  <tr><td>Keep the app in sync</td><td>Webhooks, signature checked, each event handled once</td></tr>
+</table></div>
+
+<h2>Good to know</h2>
+<div class="card small">
+  <p><strong>The same video is never billed twice.</strong> If an identical file is checked against the same locked contract, the earlier answer is reused for free.</p>
+  <p><strong>Spoken words go to you.</strong> Chashma does not listen to audio yet, so "says the brand name" style conditions are marked for the manager to check.</p>
+  <p><strong>Indian test account.</strong> Stripe asks the brand to approve each automatic card charge once (3D Secure), so the monthly bill shows an <em>Approve and pay</em> button: one approval for a whole month of checks.</p>
+  <p style="margin-bottom:0"><strong>Made up data.</strong> Every brand, creator and brief here is fictional, and Stripe runs in test mode.</p>
+</div>
+{% endblock %}

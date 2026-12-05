@@ -12,13 +12,13 @@
   <div class="card stat">
     <div class="n">{{ spent|inr }} <span class="muted small">of {{ budget|inr }}</span></div>
     <div class="bar-track"><div class="bar-fill" style="width: {{ [100, (spent * 100 / budget) if budget else 0]|min }}%"></div></div>
-    <div class="l">this month's checks so far (<a href="/billing">billing</a>)</div>
+    <div class="l">this month's AI charges so far (<a href="/billing">billing</a>)</div>
   </div>
 </div>
 
 {% if checking %}
 <h2>Being checked now</h2>
-<div class="card"><table>
+<div class="card scanning"><table>
   <tr><th>Video</th><th>Creator</th><th>Status</th></tr>
   {% for v in checking %}
   <tr><td><a href="/videos/{{ v.id }}">{{ v.filename }}</a></td><td>{{ v.creator }}</td><td><span class="pill {{ v.status }}">{{ v.status }}</span></td></tr>

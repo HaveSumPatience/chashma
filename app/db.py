@@ -84,6 +84,15 @@ CREATE TABLE IF NOT EXISTS usage (
     meter_identifier TEXT,        -- unique per charge, so Stripe drops only true retries
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS contract_reads (
+    id INTEGER PRIMARY KEY,
+    contract_id INTEGER REFERENCES contracts(id),
+    title TEXT NOT NULL DEFAULT '',
+    amount_inr REAL NOT NULL,      -- flat fee per AI contract read
+    stripe_status TEXT NOT NULL DEFAULT 'pending',
+    meter_identifier TEXT,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS payout_links (
     contract_id INTEGER PRIMARY KEY REFERENCES contracts(id),
     token TEXT NOT NULL UNIQUE,   -- unguessable link the creator opens to see what they are owed
@@ -158,6 +167,8 @@ def init():
             (str(DEFAULT_MONTHLY_BUDGET_INR),),
         )
         c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES ('alert_after_videos', '4')")
+        import secrets
+        c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES ('session_secret', ?)", (secrets.token_hex(32),))
 
 
 def q(sql: str, args=()) -> list[sqlite3.Row]:
@@ -196,6 +207,11 @@ def month_videos() -> int:
     return int(one("SELECT COUNT(*) AS n FROM usage WHERE substr(created_at, 1, 7) = ?", (month,))["n"])
 
 
+def month_contract_reads() -> int:
+    month = datetime.now(timezone.utc).strftime("%Y-%m")
+    return int(one("SELECT COUNT(*) AS n FROM contract_reads WHERE substr(created_at, 1, 7) = ?", (month,))["n"])
+
+
 def month_spend_inr() -> float:
-    from .config import PRICE_PER_MINUTE_INR
-    return round(month_seconds() * PRICE_PER_MINUTE_INR / 60, 2)
+    from .config import CONTRACT_READ_INR, PRICE_PER_MINUTE_INR
+    return round(month_seconds() * PRICE_PER_MINUTE_INR / 60 + month_contract_reads() * CONTRACT_READ_INR, 2)

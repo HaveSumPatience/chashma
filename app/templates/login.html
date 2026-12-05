@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<div class="blob a"></div><div class="blob b"></div>
+<div class="login-wrap">
+  <div class="login-card">
+    {% include "_logo.html" %}
+    <h1>Sign in to Chashma</h1>
+    <p class="sub">For brand managers. Check every sponsored video against its contract: the AI points to the second, you make the call.</p>
+    {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+    {% if not configured %}<div class="alert near">No manager login is set on this server yet. Add CHASHMA_MANAGER_EMAIL and CHASHMA_MANAGER_PASSWORD to its environment.</div>{% endif %}
+    <form class="stack" method="post" action="/login">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label>Work email</label><input type="text" name="email" autocomplete="username" required autofocus>
+      <label>Password</label><input type="password" name="password" autocomplete="current-password" required
+        style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit">
+      <p><button style="width:100%" data-busy="Signing in…">Sign in</button></p>
+    </form>
+    <p class="small muted" style="margin-bottom:0">New here? Read <a href="/how-to-use">how to use Chashma</a> first. All brands, creators and payments here are made up (Stripe test mode).</p>
+  </div>
+</div>
+{% endblock %}

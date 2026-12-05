@@ -4,28 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Chashma{% endblock %} · Chashma</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='18' cy='34' r='12' fill='none' stroke='%23b4462b' stroke-width='6'/><circle cx='46' cy='34' r='12' fill='none' stroke='%23b4462b' stroke-width='6'/><path d='M30 32h4' stroke='%23b4462b' stroke-width='6'/></svg>">
 <link rel="stylesheet" href="/static/style.css">
 {% block head %}{% endblock %}
 </head>
 <body>
 <header><div class="bar">
-  <a class="brand" href="/">Chashma</a>
+  <a class="brand" href="/">{% include "_logo.html" %}<span>Chashma</span></a>
+  {% if user %}
   <nav>
     <a href="/creators">Creators</a>
     <a href="/skus">SKUs</a>
     <a href="/payouts">Payouts</a>
     <a href="/billing">Billing</a>
     <a href="/settings">Settings</a>
+    <a href="/how-to-use">How to use</a>
   </nav>
-  {% if ai_mode != 'real' %}<span class="mode" title="Sample answers, no AI is called">Practice mode</span>{% endif %}
+  {% else %}
+  <nav><a href="/how-to-use">How to use</a></nav>
+  {% endif %}
+  <div class="right">
+    {% if ai_mode != 'real' %}<span class="mode" title="Sample answers, no AI is called">Practice mode</span>{% endif %}
+    {% if user %}<span class="who" title="{{ user }}"><span class="dot"></span>{{ manager_name }}</span><a class="signout" href="/logout">Sign out</a>
+    {% else %}<a class="signout" href="/login">Sign in</a>{% endif %}
+  </div>
 </div></header>
 <main>
+{% if user %}
 {% if payment_problem %}<div class="alert error">Your last payment failed, so video checks are paused. <a href="/billing">Go to Billing</a>.</div>
 {% elif videos_alert %}<div class="alert near">Alert: {{ alert_videos }} or more videos checked this month. <a href="/billing">See billing</a>.</div>
-{% elif budget_alert == 'over' %}<div class="alert error">Alert: this month's checks ({{ alert_spent|inr }}) have reached your {{ alert_budget|inr }} budget. <a href="/settings">Change the budget</a>.</div>
-{% elif budget_alert == 'near' %}<div class="alert near">Alert: this month's checks ({{ alert_spent|inr }}) are past 80% of your {{ alert_budget|inr }} budget.</div>
-{% elif billing_needed %}<div class="alert near">Save a card on the Billing page to start checking videos. <a href="/billing">Go to Billing</a>.</div>{% endif %}
+{% elif budget_alert == 'over' %}<div class="alert error">Alert: this month's AI charges ({{ alert_spent|inr }}) have reached your {{ alert_budget|inr }} budget. <a href="/settings">Change the budget</a>.</div>
+{% elif budget_alert == 'near' %}<div class="alert near">Alert: this month's AI charges ({{ alert_spent|inr }}) are past 80% of your {{ alert_budget|inr }} budget.</div>
+{% elif billing_needed %}<div class="alert near">Save a card on the Billing page to start reading contracts and checking videos. <a href="/billing">Go to Billing</a>.</div>{% endif %}
+{% endif %}
 {% block content %}{% endblock %}
 </main>
+<script src="/static/app.js" defer></script>
 </body>
 </html>

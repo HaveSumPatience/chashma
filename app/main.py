@@ -1,6 +1,8 @@
 """Chashma web app: brand manager screens."""
 import hashlib
+import hmac
 import json
+import time
 import math
 import uuid
 from pathlib import Path
@@ -14,7 +16,8 @@ from pydantic import ValidationError
 import re
 
 from . import ai, billing, checks, db
-from .config import AI_MODE, FRAME_DIR, PRICE_PER_MINUTE_INR, UPLOAD_DIR
+from .config import (AI_MODE, CONTRACT_READ_INR, FRAME_DIR, MANAGER_EMAIL, MANAGER_NAME, MANAGER_PASSWORD,
+                     PRICE_PER_MINUTE_INR, UPLOAD_DIR)
 from .media import duration_seconds, fmt_time, sha256_file, youtube_at
 
 APP_DIR = Path(__file__).parent
@@ -26,6 +29,8 @@ templates.env.filters["t"] = fmt_time
 templates.env.filters["inr"] = lambda n: f"₹{int(n or 0):,}" if float(n or 0) == int(n or 0) else f"₹{float(n):,.2f}"
 templates.env.globals["ai_mode"] = AI_MODE
 templates.env.globals["youtube_at"] = youtube_at
+templates.env.globals["read_fee"] = CONTRACT_READ_INR
+templates.env.globals["price"] = PRICE_PER_MINUTE_INR
 
 VIDEO_TYPES = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 
@@ -36,7 +41,70 @@ def _startup():
     checks.start()
 
 
+# ---------------- brand manager login (demo: one manager account from the environment) ----------------
+
+SESSION_COOKIE = "chashma_session"
+PUBLIC = ("/login", "/logout", "/static/", "/stripe/webhook", "/healthz", "/p/", "/how-to-use", "/favicon.ico")
+
+
+def _sign(value: str) -> str:
+    return hmac.new(db.setting("session_secret").encode(), value.encode(), hashlib.sha256).hexdigest()
+
+
+def make_session(email: str) -> str:
+    value = f"{email}|{int(time.time()) + 12 * 3600}"
+    return f"{value}|{_sign(value)}"
+
+
+def session_user(token: str | None) -> str | None:
+    try:
+        email, exp, sig = (token or "").rsplit("|", 2)
+    except ValueError:
+        return None
+    if not hmac.compare_digest(sig, _sign(f"{email}|{exp}")) or int(exp) < time.time():
+        return None
+    return email
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    path = request.url.path
+    user = session_user(request.cookies.get(SESSION_COOKIE))
+    request.state.user = user
+    if not user and not path.startswith(PUBLIC):
+        return RedirectResponse(f"/login?next={path}" if request.method == "GET" else "/login", status_code=303)
+    return await call_next(request)
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str = "/", error: str | None = None):
+    return templates.TemplateResponse(request, "login.html", {
+        "next": next if next.startswith("/") and not next.startswith("//") else "/", "error": error,
+        "configured": bool(MANAGER_EMAIL and MANAGER_PASSWORD)})
+
+
+@app.post("/login")
+def login(request: Request, email: str = Form(...), password: str = Form(...), next: str = Form("/")):
+    ok = bool(MANAGER_EMAIL and MANAGER_PASSWORD) and hmac.compare_digest(email.strip().lower(), MANAGER_EMAIL)         and hmac.compare_digest(password, MANAGER_PASSWORD)
+    if not ok:
+        time.sleep(0.5)
+        return go("/login?error=That email and password do not match.")
+    resp = go(next if next.startswith("/") and not next.startswith("//") else "/")
+    resp.set_cookie(SESSION_COOKIE, make_session(MANAGER_EMAIL), max_age=12 * 3600, httponly=True,
+                    samesite="lax", secure=request.url.scheme == "https")
+    return resp
+
+
+@app.get("/logout")
+def logout():
+    resp = go("/login")
+    resp.delete_cookie(SESSION_COOKIE)
+    return resp
+
+
 def page(request: Request, name: str, **ctx):
+    ctx.setdefault("user", getattr(request.state, "user", None))
+    ctx.setdefault("manager_name", MANAGER_NAME)
     ctx.setdefault("brand_name", db.setting("brand_name") or "Your brand")
     ctx.setdefault("billing_needed", billing.enabled() and not billing.active())
     ctx.setdefault("payment_problem", db.setting("payment_problem") == "1")
@@ -184,14 +252,26 @@ async def create_contract(request: Request, creator_id: int = Form(...), sku_id:
         pdf_bytes = await pdf.read()
         if not pdf_bytes.startswith(b"%PDF"):
             pdf_bytes = None
-    if not raw_text.strip() and not pdf_bytes:
+    allowed, why = can_check()
+    err = None if allowed else why.replace("videos can be checked", "Chashma can read contracts")
+    if not err and not raw_text.strip() and not pdf_bytes:
+        err = "Paste the contract text or attach a PDF."
+    if err:
+        cr = db.one("SELECT * FROM creators WHERE id = ?", (creator_id,))
+        return page(request, "contract_new.html", cr=cr, skus=db.q("SELECT * FROM skus ORDER BY id"), error=err)
+    try:
+        terms = ai.read_contract(raw_text, pdf_bytes)
+    except Exception as e:
         cr = db.one("SELECT * FROM creators WHERE id = ?", (creator_id,))
         return page(request, "contract_new.html", cr=cr, skus=db.q("SELECT * FROM skus ORDER BY id"),
-                    error="Paste the contract text or attach a PDF.")
-    terms = ai.read_contract(raw_text, pdf_bytes)
+                    error=f"The contract could not be read, nothing was charged: {str(e)[:150]}")
     stored_text = raw_text.strip() or f"(PDF: {pdf.filename})"
     cid = db.run("INSERT INTO contracts(creator_id, sku_id, title, raw_text, terms_json, created_at) VALUES (?,?,?,?,?,?)",
                  (creator_id, sku_id, title.strip(), stored_text, terms.model_dump_json(indent=2), db.now()))
+    # Reading a contract is its own micro-transaction: a flat fee, metered in Stripe, on the same monthly bill.
+    rid = db.run("INSERT INTO contract_reads(contract_id, title, amount_inr, created_at) VALUES (?,?,?,?)",
+                 (cid, title.strip(), CONTRACT_READ_INR, db.now()))
+    billing.report_contract_read(rid)
     return go(f"/contracts/{cid}")
 
 
@@ -530,15 +610,26 @@ def billing_page(request: Request, welcome: int = 0, closed: int = 0, cancelled:
     if billing.active():
         billing.ensure_current_price()
     seconds_month = db.month_seconds()
-    charges = db.q("""SELECT u.*, v.filename, cr.name AS creator, s.code AS sku FROM usage u
+    charges = [{"when": u["created_at"], "what": "Video check", "creator": u["creator"], "sku": u["sku"],
+                "item": u["filename"], "href": f"/videos/{u['video_id']}", "length": u["seconds"] or u["minutes"] * 60,
+                "amount": u["amount_inr"], "status": u["stripe_status"]}
+               for u in db.q("""SELECT u.*, v.filename, cr.name AS creator, s.code AS sku FROM usage u
                       JOIN videos v ON v.id = u.video_id JOIN contracts ct ON ct.id = v.contract_id
                       JOIN creators cr ON cr.id = ct.creator_id JOIN skus s ON s.id = ct.sku_id
-                      ORDER BY u.id DESC LIMIT 50""")
+                      ORDER BY u.id DESC LIMIT 50""")]
+    charges += [{"when": r["created_at"], "what": "Contract read by AI", "creator": r["creator"] or "", "sku": r["sku"] or "",
+                 "item": r["title"], "href": f"/contracts/{r['contract_id']}", "length": None,
+                 "amount": r["amount_inr"], "status": r["stripe_status"]}
+                for r in db.q("""SELECT r.*, cr.name AS creator, s.code AS sku FROM contract_reads r
+                      LEFT JOIN contracts ct ON ct.id = r.contract_id LEFT JOIN creators cr ON cr.id = ct.creator_id
+                      LEFT JOIN skus s ON s.id = ct.sku_id ORDER BY r.id DESC LIMIT 50""")]
+    charges.sort(key=lambda x: x["when"], reverse=True)
     return page(request, "billing.html", acct=billing.account(), info=info, events=billing.recent_events(),
                 price=PRICE_PER_MINUTE_INR, enabled=billing.enabled(), active=billing.active(),
                 welcome=welcome, closed=closed, cancelled=cancelled, error=error, seconds_month=seconds_month,
                 billed_minutes=math.ceil(seconds_month / 60), packs=billing.CREDIT_PACKS, credited=credited,
-                budget=int(db.setting("monthly_budget_inr", "0")), spent=db.month_spend_inr(), charges=charges)
+                budget=int(db.setting("monthly_budget_inr", "0")), spent=db.month_spend_inr(), charges=charges,
+                read_fee=CONTRACT_READ_INR, reads_month=db.month_contract_reads())
 
 
 @app.post("/billing/start")
@@ -591,6 +682,11 @@ async def stripe_webhook(request: Request):
     from fastapi.responses import PlainTextResponse
     code, msg = billing.handle_webhook(await request.body(), request.headers.get("stripe-signature", ""))
     return PlainTextResponse(msg, status_code=code)
+
+
+@app.get("/how-to-use", response_class=HTMLResponse)
+def how_to_use(request: Request):
+    return page(request, "how_to_use.html")
 
 
 @app.get("/healthz")

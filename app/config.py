@@ -29,6 +29,13 @@ MODEL = os.getenv("CHASHMA_MODEL", "claude-opus-5-5")
 CURRENCY = "inr"
 PRICE_PER_MINUTE_INR = int(os.getenv("CHASHMA_PRICE_PER_MINUTE_INR", "20"))
 DEFAULT_MONTHLY_BUDGET_INR = int(os.getenv("CHASHMA_MONTHLY_BUDGET_INR", "2000"))
+CONTRACT_READ_INR = int(os.getenv("CHASHMA_CONTRACT_READ_INR", "10"))  # flat fee each time Claude reads a contract
+
+# Brand manager login (demo). On Render set both; locally the defaults in .env.example apply.
+ON_RENDER = bool(os.getenv("RENDER"))
+MANAGER_EMAIL = os.getenv("CHASHMA_MANAGER_EMAIL", "" if ON_RENDER else "manager@chashma.test").strip().lower()
+MANAGER_PASSWORD = os.getenv("CHASHMA_MANAGER_PASSWORD", "" if ON_RENDER else "chashma-demo")
+MANAGER_NAME = os.getenv("CHASHMA_MANAGER_NAME", "Brand manager")
 
 MAX_FRAMES = 20
 FRAME_LONG_SIDE = 768

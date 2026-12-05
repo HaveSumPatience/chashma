@@ -11,10 +11,10 @@
   {% if r and r.reused %} · <span class="pill ok">same file checked before: answer reused, not billed</span>{% endif %}</p>
 
 {% if v.status == 'failed' %}<div class="alert error">The check failed: {{ v.error }}</div>{% endif %}
-{% if v.status in ('queued', 'checking') %}<div class="alert near">Checking now. This page refreshes by itself.</div>{% endif %}
+{% if v.status in ('queued', 'checking') %}<div class="alert near shimmer">Checking now: Chashma is watching the video against each condition. This page refreshes by itself.</div>{% endif %}
 
 <div class="review">
-  <div class="player">
+  <div class="player{% if v.status in ('queued', 'checking') %} scanning{% endif %}">
     <video id="player" src="/media/{{ v.id }}" controls playsinline preload="metadata"></video>
     {% if v.caption %}<p class="small"><strong>Caption:</strong> {{ v.caption }}</p>{% endif %}
   </div>
@@ -61,7 +61,7 @@
         {{ decision.decision|capitalize }} by {{ decision.decided_by }} at {{ decision.created_at }}{% if decision.note %}: "{{ decision.note }}"{% endif %}.
         You can change it below.</div>{% endif %}
       <div class="row">
-        <div><input type="text" name="decided_by" placeholder="Your name" value="{{ decision.decided_by if decision else '' }}"></div>
+        <div><input type="text" name="decided_by" placeholder="Your name" value="{{ decision.decided_by if decision else manager_name }}"></div>
         <div><input type="text" name="note" placeholder="Note for the creator (optional)"></div>
       </div>
       <p class="row" style="justify-content:flex-start">
